@@ -6,6 +6,8 @@
  * received with this code.
  */
 
+JCF, Nov-30-2026: sabotage the code with this uncommented sentence as a test of https://github.com/DUNE-DAQ/.github/pull/32
+
 #include "hdf5libs/HDF5RawDataFile.hpp"
 
 #include <pybind11/pybind11.h>
