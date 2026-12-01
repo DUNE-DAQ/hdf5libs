@@ -42,13 +42,18 @@ print_usage(const char* appname)
 }
 
 void
-validate_version(const std::string& classname, const uint32_t found_version, const uint32_t maximum_supported_version, uint32_t minimum_supported_version=0)
+validate_version(const std::string& classname,
+                 const uint32_t found_version,
+                 const uint32_t maximum_supported_version,
+                 uint32_t minimum_supported_version = 0)
 {
 
   // If no minimum version is supplied, we assume this means an exact version match is required
-  if (minimum_supported_version == 0) minimum_supported_version = maximum_supported_version;
+  if (minimum_supported_version == 0)
+    minimum_supported_version = maximum_supported_version;
 
-  if (found_version >= minimum_supported_version && found_version <= maximum_supported_version) return;
+  if (found_version >= minimum_supported_version && found_version <= maximum_supported_version)
+    return;
 
   std::cout << std::endl;
   std::cout << "ERROR: The specified data file was written with a version of the DUNE-DAQ software that "
@@ -56,7 +61,8 @@ validate_version(const std::string& classname, const uint32_t found_version, con
             << "       of the " << classname << " "
             << "than this application (built with the current version of the software) is expecting." << std::endl;
   std::cout << "Please use a version of the software that is compatible with the data file." << std::endl;
-  std::cout << "(Expected " << classname << " version " << maximum_supported_version << " and found version " << found_version;
+  std::cout << "(Expected " << classname << " version " << maximum_supported_version << " and found version "
+            << found_version;
   if (minimum_supported_version > 0) {
     std::cout << "; minimum supported version " << minimum_supported_version;
   }
@@ -141,7 +147,10 @@ main(int argc, char** argv)
   auto compression_level = h5_raw_data_file.get_attribute_if_exists<unsigned>("compression_level", 0);
   uint32_t input_file_layout_version = h5_raw_data_file.get_file_layout().get_version();
 
-  validate_version("HDF5FileLayout", input_file_layout_version, HDF5FileLayout::s_file_layout_version, HDF5FileLayout::s_minimum_supported_version);
+  validate_version("HDF5FileLayout",
+                   input_file_layout_version,
+                   HDF5FileLayout::s_file_layout_version,
+                   HDF5FileLayout::s_minimum_supported_version);
 
   ss << "\n\tRun number: " << run_number;
   ss << "\n\tFile index: " << file_index;
@@ -197,10 +206,8 @@ main(int argc, char** argv)
       ss << "\n\tTimeSliceHeader: " << *tsh_ptr;
     } else {
       auto trh_ptr = h5_raw_data_file.get_trh_ptr(record_id);
-      validate_version("TriggerRecordHeader",
-                        trh_ptr->get_header().version,
-                        TriggerRecordHeaderData::s_trigger_record_header_version
-      );
+      validate_version(
+        "TriggerRecordHeader", trh_ptr->get_header().version, TriggerRecordHeaderData::s_trigger_record_header_version);
       ss << "\n\tTriggerRecordHeader: " << trh_ptr->get_header();
       if (print_calendar_time) {
         std::string trigger_timestamp_string = get_calendar_time_string(trh_ptr->get_header().trigger_timestamp);
