@@ -155,6 +155,7 @@ public:
   typedef std::set<record_id_t, std::less<>> record_id_set;
 
   inline static const std::string s_inprogress_suffix = ".writing";
+  inline static const std::string s_fragment_header_attr_name = "fragment_header";
 
   // Constructor for writing. Throws FileOpenFailed if the in-progress or the final name already
   // exists; an existing file is never appended to, overwritten or replaced.
@@ -537,6 +538,7 @@ private:
                                                             const char*,
                                                             size_t,
                                                             unsigned compression_level,
+                                                            std::string header_name = "",
                                                             const char* header_ptr = nullptr,
                                                             size_t header_size_bytes = 0);
 

@@ -334,6 +334,7 @@ HDF5RawDataFile::write(const daqdataformats::Fragment& frag, HDF5SourceIDHandler
              static_cast<const char*>(frag.get_data()),
              frag.get_data_size(),
              m_compression_level,
+             s_fragment_header_attr_name,
              static_cast<const char*>(frag.get_storage_location()),
              sizeof(daqdataformats::FragmentHeader));
 
@@ -363,6 +364,7 @@ HDF5RawDataFile::do_write(std::vector<std::string> const& group_and_dataset_path
                           const char* raw_data_ptr,
                           size_t raw_data_size_bytes,
                           unsigned compression_level,
+                          std::string header_name,
                           const char* header_ptr,
                           size_t header_size_bytes)
 {
@@ -415,8 +417,7 @@ HDF5RawDataFile::do_write(std::vector<std::string> const& group_and_dataset_path
   if (data_set.isValid()) {
     data_set.write_raw(raw_data_ptr);
     if (header_ptr != nullptr) {
-      data_set.createAttribute<char>("fragment_header", HighFive::DataSpace({ header_size_bytes }))
-        .write_raw(header_ptr);
+      data_set.createAttribute<char>(header_name, HighFive::DataSpace({ header_size_bytes })).write_raw(header_ptr);
     }
     m_total_file_size = m_file_ptr->getFileSize();
     m_file_ptr->flush();
@@ -1186,10 +1187,9 @@ HDF5RawDataFile::get_frag_ptr(const std::string& dataset_name)
   size_t const header_size = sizeof(daqdataformats::FragmentHeader);
   size_t const data_size = data_set.getSpace().getElementCount();
 
-
-  auto const header_bytes = get_attribute<std::vector<char>>(data_set, "fragment_header");
+  auto const header_bytes = get_attribute<std::vector<char>>(data_set, s_fragment_header_attr_name);
   if (header_bytes.size() != header_size)
-    throw InvalidHDF5Attribute(ERS_HERE, "fragment_header");
+    throw InvalidHDF5Attribute(ERS_HERE, s_fragment_header_attr_name);
 
   malloc_buffer_t buf(static_cast<char*>(std::malloc(header_size + data_size))); // NOLINT(cppcoreguidelines-no-malloc)
   if (buf == nullptr)
