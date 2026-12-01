@@ -429,7 +429,8 @@ public:
   }
 #endif
 
-  HighFive::DataSet get_dataset(const std::string& dataset_path) { return m_file_ptr->getDataSet(dataset_path); }
+  // Throws InvalidHDF5Dataset if the dataset is invalid.
+  HighFive::DataSet get_valid_dataset(const std::string& dataset_path);
 
   std::unique_ptr<char[]> get_dataset_raw_data(const std::string& dataset_path);
 
@@ -552,9 +553,6 @@ private:
 
   // A dataset read into a buffer allocated with std::malloc, which a Fragment can take over.
   malloc_buffer_t get_dataset_raw_data_malloc(const std::string& dataset_path);
-
-  // Throws InvalidHDF5Dataset if the dataset is invalid.
-  HighFive::DataSet get_valid_dataset(const std::string& dataset_path);
 
   void throw_if_record_id_not_found(const record_id_t& rid);
 
