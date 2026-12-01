@@ -1172,6 +1172,39 @@ HDF5RawDataFile::get_dataset_raw_data_malloc(const std::string& dataset_path)
   return membuffer;
 }
 
+daqdataformats::FragmentHeader
+HDF5RawDataFile::get_frag_header(const std::string& dataset_name)
+{
+  HighFive::DataSet data_set = get_valid_dataset(dataset_name);
+  daqdataformats::FragmentHeader header;
+  size_t const header_size = sizeof(daqdataformats::FragmentHeader);
+
+  if (get_version() < 8) {
+    data_set.select({ 0, 0 }, { header_size, 1 }).read(reinterpret_cast<char*>(&header)); // NOLINT
+    return header;
+  }
+
+  std::vector<char> const header_bytes = get_attribute<std::vector<char>>(data_set, s_fragment_header_attr_name);
+  if (header_bytes.size() != header_size)
+    throw InvalidHDF5Attribute(ERS_HERE, s_fragment_header_attr_name);
+
+  std::memcpy(&header, header_bytes.data(), header_size);
+  return header;
+}
+
+daqdataformats::FragmentHeader
+HDF5RawDataFile::get_frag_header(const record_id_t& rid, const daqdataformats::SourceID& source_id)
+{
+  if (get_version() < 2)
+    throw IncompatibleFileLayoutVersion(ERS_HERE, get_version(), 2, MAX_FILELAYOUT_VERSION);
+
+  throw_if_record_id_not_found(rid);
+
+  add_record_level_info_to_caches_if_needed(rid);
+
+  return get_frag_header(get_cached_source_id_path(rid, source_id));
+}
+
 std::unique_ptr<daqdataformats::Fragment>
 HDF5RawDataFile::get_frag_ptr(const std::string& dataset_name)
 {
@@ -1183,19 +1216,16 @@ HDF5RawDataFile::get_frag_ptr(const std::string& dataset_name)
     return frag_ptr;
   }
 
-  HighFive::DataSet data_set = m_file_ptr->getDataSet(dataset_name);
-  size_t const header_size = sizeof(daqdataformats::FragmentHeader);
+  HighFive::DataSet data_set = get_valid_dataset(dataset_name);
+  daqdataformats::FragmentHeader const header = get_frag_header(dataset_name);
+  size_t const header_size = sizeof(header);
   size_t const data_size = data_set.getSpace().getElementCount();
-
-  auto const header_bytes = get_attribute<std::vector<char>>(data_set, s_fragment_header_attr_name);
-  if (header_bytes.size() != header_size)
-    throw InvalidHDF5Attribute(ERS_HERE, s_fragment_header_attr_name);
 
   malloc_buffer_t buf(static_cast<char*>(std::malloc(header_size + data_size))); // NOLINT(cppcoreguidelines-no-malloc)
   if (buf == nullptr)
     throw MemoryAllocationFailed(ERS_HERE, dataset_name, header_size + data_size);
 
-  std::memcpy(buf.get(), header_bytes.data(), header_size);
+  std::memcpy(buf.get(), &header, header_size);
   if (data_size > 0)
     data_set.read(buf.get() + header_size); // NOLINT(cppcoreguidelines-pro-bounds-pointer-arithmetic)
 

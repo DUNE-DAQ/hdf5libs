@@ -465,6 +465,10 @@ public:
                                                          const daqdataformats::sequence_number_t seq_num,
                                                          const uint64_t geo_id); // NOLINT(build/unsigned)
 
+  daqdataformats::FragmentHeader get_frag_header(const std::string& dataset_name);
+  daqdataformats::FragmentHeader get_frag_header(const record_id_t& rid, const daqdataformats::SourceID& source_id);
+
+
   std::unique_ptr<daqdataformats::TriggerRecordHeader> get_trh_ptr(const record_id_t& rid);
   std::unique_ptr<daqdataformats::TriggerRecordHeader> get_trh_ptr(const daqdataformats::trigger_number_t trig_num,
                                                                    const daqdataformats::sequence_number_t seq_num = 0)
