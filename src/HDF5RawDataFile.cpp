@@ -415,10 +415,10 @@ HDF5RawDataFile::do_write(std::vector<std::string> const& group_and_dataset_path
   auto data_set = sub_group.createDataSet<char>(dataset_name, data_space, data_set_create_props, data_set_access_props);
 
   if (data_set.isValid()) {
-    data_set.write_raw(raw_data_ptr);
     if (header_ptr != nullptr) {
       data_set.createAttribute<char>(header_name, HighFive::DataSpace({ header_size_bytes })).write_raw(header_ptr);
     }
+    data_set.write_raw(raw_data_ptr);
     m_total_file_size = m_file_ptr->getFileSize();
     m_file_ptr->flush();
     return std::make_tuple(data_set.getStorageSize() + header_size_bytes, data_set.getPath(), top_level_group);
