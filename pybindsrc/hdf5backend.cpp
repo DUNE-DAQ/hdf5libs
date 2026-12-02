@@ -63,7 +63,7 @@ register_hdf5backend(py::module& m)
   // The base classes are registered by daqdatafilelibs.
   py::module_::import("daqdatafilelibs._daq_daqdatafilelibs_py");
 
-  m.attr("CURRENT_FILE_LAYOUT_VERSION") = HDF5FileLayout::s_current_version;
+  m.attr("CURRENT_FILE_LAYOUT_VERSION") = HDF5FileLayout::s_file_layout_version;
   m.attr("LAST_LEGACY_FILE_LAYOUT_VERSION") = HDF5FileLayout::s_last_legacy_version;
 
   py::class_<HDF5ReaderBackend, daqdatafilelibs::ReaderBackend>(m, "HDF5ReaderBackend")
