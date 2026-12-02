@@ -2,7 +2,7 @@
  * @file HDF5RawDataFile.hpp
  *
  * DEPRECATED interface for reading and writing DUNE DAQ HDF5 files. New code should use
- * rawdatafilelibs::open_raw_data_file() / create_raw_data_file() (RawDataFileReader and
+ * daqdatafilelibs::open_raw_data_file() / create_raw_data_file() (RawDataFileReader and
  * RawDataFileWriter), which work for any file format. HDF5RawDataFile is kept, unchanged in
  * behaviour, for one release cycle; it is now implemented on top of those classes and the
  * HDF5 backend (HDF5Backend.hpp).
@@ -20,9 +20,9 @@
 #include "hdf5libs/HDF5FileLayout.hpp"
 #include "hdf5libs/HDF5SourceIDHandler.hpp"
 
-#include "rawdatafilelibs/FileMetadata.hpp"
-#include "rawdatafilelibs/RawDataFileReader.hpp"
-#include "rawdatafilelibs/RawDataFileWriter.hpp"
+#include "daqdatafilelibs/FileMetadata.hpp"
+#include "daqdatafilelibs/RawDataFileReader.hpp"
+#include "daqdatafilelibs/RawDataFileWriter.hpp"
 
 #include "daqdataformats/Fragment.hpp"
 #include "daqdataformats/RecordID.hpp"
@@ -59,7 +59,7 @@ namespace dunedaq {
 
 namespace hdf5libs {
 
-// Forwards to rawdatafilelibs::rename_without_replacing(); kept for existing callers.
+// Forwards to daqdatafilelibs::rename_without_replacing(); kept for existing callers.
 void
 rename_without_replacing(const std::string& from, const std::string& to);
 
@@ -81,7 +81,7 @@ rename_without_replacing(const std::string& from, const std::string& to);
  *  - a file opened for writing can't use the record-reading functions (they throw FileOpenFailed);
  *    attributes and dataset paths can still be read.
  * get_source_id_for_geo_id() still returns the first (lowest) SourceID for a GeoID that the file
- * lists under more than one SourceID, unlike rawdatafilelibs, which gives no single answer for one.
+ * lists under more than one SourceID, unlike daqdatafilelibs, which gives no single answer for one.
  */
 class [[deprecated("HDF5RawDataFile is deprecated and will be removed: use rawdatafilelibs::open_raw_data_file() / "
                    "create_raw_data_file() (RawDataFileReader / RawDataFileWriter)")]] HDF5RawDataFile
@@ -117,7 +117,7 @@ public:
   // constructor above, this also writes operational_environment, offline_data_stream and
   // run_was_for_test_purposes, and uses metadata.creation_timestamp_ms (0 means now)
   HDF5RawDataFile(const std::string& file_name,
-                  const rawdatafilelibs::FileMetadata& metadata,
+                  const daqdatafilelibs::FileMetadata& metadata,
                   const HDF5FileLayoutParameters& fl_params,
                   const daqdataformats::SourceIDGeoIDMap& geo_id_map,
                   const std::string& inprogress_filename_suffix = s_inprogress_suffix);
@@ -438,18 +438,18 @@ public:
 
 private:
   void open_for_writing(const std::string& file_name,
-                        rawdatafilelibs::FileMetadata metadata,
+                        daqdatafilelibs::FileMetadata metadata,
                         const HDF5FileLayoutParameters& fl_params,
                         const std::string& inprogress_filename_suffix,
                         bool write_run_context_attributes);
 
-  rawdatafilelibs::FileStats get_stats() const noexcept;
+  daqdatafilelibs::FileStats get_stats() const noexcept;
 
   // the open HighFive file; throws FileOpenFailed after close()
   HighFive::File& get_h5_file() const;
 
   // the reader; throws FileOpenFailed if the file was opened for writing, or after close()
-  rawdatafilelibs::RawDataFileReader& get_reader() const;
+  daqdatafilelibs::RawDataFileReader& get_reader() const;
   HDF5ReaderBackend& get_reader_backend() const;
 
   void check_record_type(std::string);
@@ -458,7 +458,7 @@ private:
   void throw_if_record_id_not_found(const record_id_t& rid);
 
   // the record's index (as stored in the file); throws RecordIDNotFound
-  const daqdataformats::RecordIndex& get_index(const record_id_t& rid);
+  const daqdatafilelibs::RecordIndex& get_index(const record_id_t& rid);
 
   // the GeoID map restricted to the fragments in the record; throws RecordIDNotFound
   daqdataformats::SourceIDGeoIDMap get_record_geo_id_map(const record_id_t& rid);
@@ -469,9 +469,9 @@ private:
   HDF5RawDataFile& operator=(HDF5RawDataFile&&) = delete;
 
   // the open reader or writer (at most one of them), and its HDF5 backend
-  std::unique_ptr<rawdatafilelibs::RawDataFileWriter> m_writer;
+  std::unique_ptr<daqdatafilelibs::RawDataFileWriter> m_writer;
   HDF5WriterBackend* m_writer_backend{ nullptr };
-  std::unique_ptr<rawdatafilelibs::RawDataFileReader> m_reader;
+  std::unique_ptr<daqdatafilelibs::RawDataFileReader> m_reader;
   HDF5ReaderBackend* m_reader_backend{ nullptr };
   bool m_allow_writing{ false }; // a file opened for reading that may be modified (and is finalized by close())
 
@@ -481,7 +481,7 @@ private:
   unsigned m_compression_level{ 0 };
   std::string m_record_type;
   daqdataformats::SourceIDGeoIDMap m_geo_id_map;
-  rawdatafilelibs::FileStats m_final_stats; // the stats once the file is closed, or as read from the file
+  daqdatafilelibs::FileStats m_final_stats; // the stats once the file is closed, or as read from the file
   record_id_set m_all_record_ids_in_file;   // filled on first use
 };
 

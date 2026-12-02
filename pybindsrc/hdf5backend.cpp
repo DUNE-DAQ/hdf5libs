@@ -1,6 +1,6 @@
 /**
  * @file hdf5backend.cpp Python bindings for the HDF5 backend's HDF5-only (expert) functions.
- * rawdatafilelibs' RawDataFileReader.get_backend() returns an HDF5ReaderBackend for HDF5 files.
+ * daqdatafilelibs' RawDataFileReader.get_backend() returns an HDF5ReaderBackend for HDF5 files.
  *
  * This is part of the DUNE DAQ Software Suite, copyright 2020.
  * Licensing/copyright details are in the COPYING file that you should have
@@ -60,13 +60,13 @@ attribute_value(const HighFive::Attribute& attribute)
 void
 register_hdf5backend(py::module& m)
 {
-  // The base classes are registered by rawdatafilelibs.
-  py::module_::import("rawdatafilelibs._daq_rawdatafilelibs_py");
+  // The base classes are registered by daqdatafilelibs.
+  py::module_::import("daqdatafilelibs._daq_daqdatafilelibs_py");
 
   m.attr("CURRENT_FILE_LAYOUT_VERSION") = HDF5FileLayout::s_current_version;
   m.attr("LAST_LEGACY_FILE_LAYOUT_VERSION") = HDF5FileLayout::s_last_legacy_version;
 
-  py::class_<HDF5ReaderBackend, rawdatafilelibs::ReaderBackend>(m, "HDF5ReaderBackend")
+  py::class_<HDF5ReaderBackend, daqdatafilelibs::ReaderBackend>(m, "HDF5ReaderBackend")
     .def("get_file_layout_version", &HDF5ReaderBackend::get_file_layout_version)
     .def(
       "get_attribute_names",
@@ -106,7 +106,7 @@ register_hdf5backend(py::module& m)
       py::arg("dataset_path"),
       "The bytes of a dataset, by path");
 
-  py::class_<HDF5WriterBackend, rawdatafilelibs::WriterBackend>(m, "HDF5WriterBackend")
+  py::class_<HDF5WriterBackend, daqdatafilelibs::WriterBackend>(m, "HDF5WriterBackend")
     .def("get_file_layout_version", &HDF5WriterBackend::get_file_layout_version);
 }
 

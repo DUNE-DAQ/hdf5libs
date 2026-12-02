@@ -1,7 +1,7 @@
 import warnings
 
-# rawdatafilelibs registers the backend base classes and the types used by the HDF5 backend bindings
-import rawdatafilelibs  # noqa: F401
+# daqdatafilelibs registers the backend base classes and the types used by the HDF5 backend bindings
+import daqdatafilelibs  # noqa: F401
 
 from ._daq_hdf5libs_py import *
 from ._daq_hdf5libs_py import _HDF5RawDataFile
@@ -11,11 +11,11 @@ from ._daq_hdf5libs_py import _HDF5RawDataFile
 
 
 class HDF5RawDataFile(_HDF5RawDataFile):
-    """DEPRECATED: use rawdatafilelibs.open(path), whose RawDataFile also has these method names."""
+    """DEPRECATED: use daqdatafilelibs.open(path), whose RawDataFile also has these method names."""
 
     def __init__(self, *args, **kwargs):
         warnings.warn(
-            "hdf5libs.HDF5RawDataFile is deprecated; use rawdatafilelibs.open(), whose RawDataFile "
+            "hdf5libs.HDF5RawDataFile is deprecated; use daqdatafilelibs.open(), whose RawDataFile "
             "also provides the HDF5RawDataFile method names",
             DeprecationWarning,
             stacklevel=2,

@@ -1,5 +1,5 @@
 /**
- * @file HDF5Backend_test.cxx Unit tests of the HDF5 backend for rawdatafilelibs, and of the
+ * @file HDF5Backend_test.cxx Unit tests of the HDF5 backend for daqdatafilelibs, and of the
  * on-disk layout it writes (which must stay the one HDF5RawDataFile has always written)
  *
  * This is part of the DUNE DAQ Application Framework, copyright 2020.
@@ -11,11 +11,12 @@
 #include "hdf5libs/HDF5RawDataFile.hpp"
 #include "hdf5libs/Issues.hpp"
 
-#include "rawdatafilelibs/BackendFactory.hpp"
-#include "rawdatafilelibs/Issues.hpp"
-#include "rawdatafilelibs/RawDataFileReader.hpp"
-#include "rawdatafilelibs/RawDataFileWriter.hpp"
-#include "rawdatafilelibs/Recovery.hpp"
+#include "daqdatafilelibs/BackendFactory.hpp"
+#include "daqdatafilelibs/Issues.hpp"
+#include "daqdatafilelibs/RawDataFileReader.hpp"
+#include "daqdatafilelibs/RawDataFileWriter.hpp"
+#include "daqdatafilelibs/Recovery.hpp"
+#include "daqdatafilelibs/SourceIDGeoIDMapUtils.hpp"
 
 #include "daqdataformats/Fragment.hpp"
 #include "daqdataformats/TimeSlice.hpp"
@@ -48,9 +49,9 @@ using daqdataformats::RecordID;
 using daqdataformats::SourceID;
 using detdataformats::DetID;
 using detdataformats::GeoID;
-using rawdatafilelibs::FileMetadata;
-using rawdatafilelibs::RawDataFileWriter;
-using rawdatafilelibs::RecordType;
+using daqdatafilelibs::FileMetadata;
+using daqdatafilelibs::RawDataFileWriter;
+using daqdatafilelibs::RecordType;
 
 namespace {
 
@@ -195,13 +196,13 @@ BOOST_AUTO_TEST_CASE(RoundTripThroughPlugin)
   const std::string file_name = dir + "/run42.hdf5";
   const auto geo_id_map = make_geo_id_map();
 
-  rawdatafilelibs::FileStats written_stats;
+  daqdatafilelibs::FileStats written_stats;
   {
-    auto writer = rawdatafilelibs::create_raw_data_file(file_name, make_metadata(), geo_id_map);
+    auto writer = daqdatafilelibs::create_raw_data_file(file_name, make_metadata(), geo_id_map);
     BOOST_REQUIRE(std::filesystem::exists(file_name + ".writing"));
     writer->write(make_trigger_record(1));
     writer->write(make_trigger_record(2));
-    BOOST_REQUIRE_THROW(writer->write(make_trigger_record(2)), rawdatafilelibs::RecordAlreadyExists);
+    BOOST_REQUIRE_THROW(writer->write(make_trigger_record(2)), daqdatafilelibs::RecordAlreadyExists);
     writer->close();
     written_stats = writer->get_metadata().stats;
   }
@@ -209,7 +210,7 @@ BOOST_AUTO_TEST_CASE(RoundTripThroughPlugin)
   BOOST_REQUIRE(!std::filesystem::exists(file_name + ".writing"));
   BOOST_REQUIRE(written_stats.recorded_size > 0);
 
-  auto reader = rawdatafilelibs::open_raw_data_file(file_name);
+  auto reader = daqdatafilelibs::open_raw_data_file(file_name);
   BOOST_REQUIRE(dynamic_cast<HDF5ReaderBackend*>(&reader->get_backend()) != nullptr); // NOLINT(runtime/rtti)
 
   auto const& metadata = reader->get_metadata();
@@ -267,7 +268,7 @@ BOOST_AUTO_TEST_CASE(TimeSliceRoundTrip)
   const auto dir = make_test_dir("TimeSliceRoundTrip");
   const std::string file_name = dir + "/tp.hdf5";
   {
-    auto writer = rawdatafilelibs::create_raw_data_file(
+    auto writer = daqdatafilelibs::create_raw_data_file(
       file_name, make_metadata(RecordType::kTimeSlice), daqdataformats::SourceIDGeoIDMap());
     daqdataformats::TimeSliceHeader header;
     header.timeslice_number = 7;
@@ -276,7 +277,7 @@ BOOST_AUTO_TEST_CASE(TimeSliceRoundTrip)
     daqdataformats::TimeSlice timeslice(header);
     timeslice.add_fragment(make_fragment(test_fragments[3], 7, 9));
     writer->write(timeslice);
-    BOOST_REQUIRE_THROW(writer->write(make_trigger_record(1)), rawdatafilelibs::RecordTypeMismatch);
+    BOOST_REQUIRE_THROW(writer->write(make_trigger_record(1)), daqdatafilelibs::RecordTypeMismatch);
     writer->close();
   }
 
@@ -284,12 +285,12 @@ BOOST_AUTO_TEST_CASE(TimeSliceRoundTrip)
   BOOST_REQUIRE(file.exist("/TimeSlice000007/RawData/" + SourceID(SourceID::Subsystem::kTRBuilder, 1).to_string() +
                            "_TimeSliceHeader"));
 
-  auto reader = rawdatafilelibs::open_raw_data_file(file_name);
+  auto reader = daqdatafilelibs::open_raw_data_file(file_name);
   BOOST_REQUIRE(reader->get_record_type() == RecordType::kTimeSlice);
   auto timeslice = reader->get_timeslice(RecordID{ 7 });
   BOOST_REQUIRE_EQUAL(timeslice.get_header().timeslice_number, 7);
   BOOST_REQUIRE_EQUAL(timeslice.get_fragments_ref().size(), 1);
-  BOOST_REQUIRE_THROW(reader->get_trigger_record(RecordID{ 7 }), rawdatafilelibs::RecordTypeMismatch);
+  BOOST_REQUIRE_THROW(reader->get_trigger_record(RecordID{ 7 }), daqdatafilelibs::RecordTypeMismatch);
   reader->close();
   std::filesystem::remove_all(dir);
 }
@@ -301,7 +302,7 @@ BOOST_AUTO_TEST_CASE(OnDiskLayout)
   const auto dir = make_test_dir("OnDiskLayout");
   const std::string file_name = dir + "/layout.hdf5";
   {
-    auto writer = rawdatafilelibs::create_raw_data_file(file_name, make_metadata(), make_geo_id_map());
+    auto writer = daqdatafilelibs::create_raw_data_file(file_name, make_metadata(), make_geo_id_map());
     writer->write(make_trigger_record(1));
     writer->close();
   }
@@ -363,7 +364,7 @@ BOOST_AUTO_TEST_CASE(FacadeWritesTheSameLayout)
                            3,
                            "HDF5Backend_test",
                            default_file_layout_parameters(RecordType::kTriggerRecord),
-                           geo_id_map.to_encoded());
+                           daqdatafilelibs::geo_id_map_to_encoded(geo_id_map));
     facade.write(make_trigger_record(1));
     facade.close();
   }
@@ -394,7 +395,7 @@ BOOST_AUTO_TEST_CASE(FacadeKeepsOldSemantics)
   const auto dir = make_test_dir("FacadeKeepsOldSemantics");
   const std::string file_name = dir + "/semantics.hdf5";
   {
-    auto writer = rawdatafilelibs::create_raw_data_file(file_name, make_metadata(), make_geo_id_map());
+    auto writer = daqdatafilelibs::create_raw_data_file(file_name, make_metadata(), make_geo_id_map());
     writer->write(make_trigger_record(1));
     writer->close();
   }
@@ -437,7 +438,7 @@ BOOST_AUTO_TEST_CASE(OnlyWellFormedRecordNamesAreRecords)
   const auto dir = make_test_dir("OnlyWellFormedRecordNamesAreRecords");
   const std::string file_name = dir + "/names.hdf5";
   {
-    auto writer = rawdatafilelibs::create_raw_data_file(file_name, make_metadata(), make_geo_id_map());
+    auto writer = daqdatafilelibs::create_raw_data_file(file_name, make_metadata(), make_geo_id_map());
     writer->write(make_trigger_record(1));
     writer->write(make_trigger_record(2));
     writer->close();
@@ -455,7 +456,7 @@ BOOST_AUTO_TEST_CASE(OnlyWellFormedRecordNamesAreRecords)
     }
   }
 
-  auto reader = rawdatafilelibs::open_raw_data_file(file_name);
+  auto reader = daqdatafilelibs::open_raw_data_file(file_name);
   BOOST_REQUIRE((reader->get_record_ids() == std::set<RecordID>{ RecordID{ 1 }, RecordID{ 2 } }));
   BOOST_REQUIRE_EQUAL(reader->get_trigger_record(RecordID{ 2 }).get_fragments_ref().size(), test_fragments.size());
   reader->close();
@@ -469,11 +470,11 @@ BOOST_AUTO_TEST_CASE(FacadeKeepsFirstMatchForSharedGeoID)
   const auto dir = make_test_dir("FacadeKeepsFirstMatchForSharedGeoID");
   const std::string file_name = dir + "/shared.hdf5";
   const GeoID shared(DetID::Subdetector::kHD_TPC, 1, 0, 0); // test_fragments[0]'s GeoID
-  auto encoded = make_geo_id_map().to_encoded();
+  auto encoded = daqdatafilelibs::geo_id_map_to_encoded(make_geo_id_map());
   encoded[test_fragments[1].source_id].push_back(shared.encode());
   {
-    auto writer = rawdatafilelibs::create_raw_data_file(
-      file_name, make_metadata(), daqdataformats::SourceIDGeoIDMap::from_encoded(encoded));
+    auto writer = daqdatafilelibs::create_raw_data_file(
+      file_name, make_metadata(), daqdatafilelibs::geo_id_map_from_encoded(encoded));
     writer->write(make_trigger_record(1));
     writer->close();
   }
@@ -485,9 +486,9 @@ BOOST_AUTO_TEST_CASE(FacadeKeepsFirstMatchForSharedGeoID)
   file.close();
 
   // the format-independent reader reads the file too, but gives no single SourceID for that GeoID
-  auto reader = rawdatafilelibs::open_raw_data_file(file_name);
+  auto reader = daqdatafilelibs::open_raw_data_file(file_name);
   BOOST_REQUIRE(!reader->get_geo_id_map().get_source_id(shared).has_value());
-  BOOST_REQUIRE_EQUAL(reader->get_geo_id_map().get_source_ids(shared).size(), 2);
+  BOOST_REQUIRE_EQUAL(daqdatafilelibs::get_source_ids(reader->get_geo_id_map(), shared).size(), 2);
   reader->close();
   std::filesystem::remove_all(dir);
 }
@@ -502,13 +503,13 @@ BOOST_AUTO_TEST_CASE(SourceIDListedForTwoFragmentTypes)
   const std::string file_name = dir + "/shared_source_id.hdf5";
   const auto& shared = test_fragments[3]; // a Trigger_Activity fragment
   {
-    auto writer = rawdatafilelibs::create_raw_data_file(file_name, make_metadata(), make_geo_id_map());
+    auto writer = daqdatafilelibs::create_raw_data_file(file_name, make_metadata(), make_geo_id_map());
     writer->write(make_trigger_record(1));
     writer->close();
   }
   list_source_id_under_extra_type(file_name, shared.source_id, FragmentType::kTriggerPrimitive);
 
-  auto reader = rawdatafilelibs::open_raw_data_file(file_name);
+  auto reader = daqdatafilelibs::open_raw_data_file(file_name);
   const auto& index = reader->get_record_index(RecordID{ 1 });
   BOOST_REQUIRE_EQUAL(index.get_fragments().size(), test_fragments.size());
   BOOST_REQUIRE(index.get_fragments().at(shared.source_id).fragment_type == shared.fragment_type);
@@ -527,7 +528,7 @@ BOOST_AUTO_TEST_CASE(TypeNameEndingAnotherTypeName)
                            FragmentType::kProtoWIB,
                            DetID::Subdetector::kHD_TPC };
   {
-    auto writer = rawdatafilelibs::create_raw_data_file(file_name, make_metadata(), daqdataformats::SourceIDGeoIDMap());
+    auto writer = daqdatafilelibs::create_raw_data_file(file_name, make_metadata(), daqdataformats::SourceIDGeoIDMap());
     std::vector<daqdataformats::ComponentRequest> requests;
     requests.emplace_back(spec.source_id, 1000, 2000);
     daqdataformats::TriggerRecordHeader header(requests);
@@ -543,7 +544,7 @@ BOOST_AUTO_TEST_CASE(TypeNameEndingAnotherTypeName)
   }
   list_source_id_under_extra_type(file_name, spec.source_id, FragmentType::kWIB);
 
-  auto reader = rawdatafilelibs::open_raw_data_file(file_name);
+  auto reader = daqdatafilelibs::open_raw_data_file(file_name);
   auto const& index = reader->get_record_index(RecordID{ 1 });
   BOOST_REQUIRE(index.get_fragments().at(spec.source_id).fragment_type == FragmentType::kProtoWIB);
   reader->close();
@@ -556,9 +557,9 @@ BOOST_AUTO_TEST_CASE(TypeNameEndingAnotherTypeName)
 class PartlyWritingHDF5WriterBackend : public HDF5WriterBackend
 {
 public:
-  void write_record(const daqdataformats::RecordIndex& index,
-                    const rawdatafilelibs::BlobView& header,
-                    const std::vector<rawdatafilelibs::BlobView>& fragments) override
+  void write_record(const daqdatafilelibs::RecordIndex& index,
+                    const daqdatafilelibs::BlobView& header,
+                    const std::vector<daqdatafilelibs::BlobView>& fragments) override
   {
     if (m_failed || index.get_record_id().number != 2) {
       HDF5WriterBackend::write_record(index, header, fragments);
@@ -583,7 +584,7 @@ BOOST_AUTO_TEST_CASE(FailedWriteIsRemoved)
     writer.write(make_trigger_record(1));
     const auto stats_before = writer.get_stats();
 
-    BOOST_REQUIRE_THROW(writer.write(make_trigger_record(2)), rawdatafilelibs::FileWriteFailed);
+    BOOST_REQUIRE_THROW(writer.write(make_trigger_record(2)), daqdatafilelibs::FileWriteFailed);
     BOOST_REQUIRE(!writer.contains(RecordID{ 2 }));
     BOOST_REQUIRE_EQUAL(writer.get_stats().recorded_size, stats_before.recorded_size);
     BOOST_REQUIRE_EQUAL(writer.get_stats().uncompressed_raw_data_size, stats_before.uncompressed_raw_data_size);
@@ -593,7 +594,7 @@ BOOST_AUTO_TEST_CASE(FailedWriteIsRemoved)
     writer.close();
   }
 
-  auto reader = rawdatafilelibs::open_raw_data_file(file_name);
+  auto reader = daqdatafilelibs::open_raw_data_file(file_name);
   BOOST_REQUIRE_EQUAL(reader->get_record_ids().size(), 2);
   BOOST_REQUIRE_EQUAL(reader->get_trigger_record(RecordID{ 2 }).get_fragments_ref().size(), test_fragments.size());
   reader->close();
@@ -608,13 +609,13 @@ BOOST_AUTO_TEST_CASE(NeverReusesAnExistingFile)
     HighFive::File stale(file_name + ".writing", HighFive::File::Create);
     stale.createAttribute("marker", std::string("stale"));
   }
-  BOOST_REQUIRE_THROW(rawdatafilelibs::create_raw_data_file(file_name, make_metadata(), make_geo_id_map()),
-                      rawdatafilelibs::FileOpenFailed);
+  BOOST_REQUIRE_THROW(daqdatafilelibs::create_raw_data_file(file_name, make_metadata(), make_geo_id_map()),
+                      daqdatafilelibs::FileOpenFailed);
 
   // nor an existing file with the final name, without an in-progress suffix
   BOOST_REQUIRE_THROW(
     (void)RawDataFileWriter(std::make_unique<HDF5WriterBackend>(), file_name + ".writing", make_metadata(), {}, ""),
-    rawdatafilelibs::FileOpenFailed);
+    daqdatafilelibs::FileOpenFailed);
 
   // and the backend on its own refuses one too
   HDF5WriterBackend backend;
@@ -632,7 +633,7 @@ BOOST_AUTO_TEST_CASE(LayoutMustMatchRecordType)
   options.file_layout_parameters = default_file_layout_parameters(RecordType::kTimeSlice);
   BOOST_REQUIRE_THROW(
     (void)RawDataFileWriter(std::make_unique<HDF5WriterBackend>(options), dir + "/mismatch.hdf5", make_metadata(), {}),
-    rawdatafilelibs::FileOpenFailed);
+    daqdatafilelibs::FileOpenFailed);
   BOOST_REQUIRE(!std::filesystem::exists(dir + "/mismatch.hdf5.writing"));
   std::filesystem::remove_all(dir);
 }
@@ -640,14 +641,14 @@ BOOST_AUTO_TEST_CASE(LayoutMustMatchRecordType)
 namespace {
 // An HDF5 file as a crashed writer leaves it: records written, but no closing attributes and still
 // named "<name>.writing". Returns the stats a normal close stored.
-rawdatafilelibs::FileStats
+daqdatafilelibs::FileStats
 make_unfinished_hdf5_file(const std::string& file_name, unsigned compression_level) // NOLINT(build/unsigned)
 {
   auto metadata = make_metadata();
   metadata.compression_level = compression_level;
-  rawdatafilelibs::FileStats stats;
+  daqdatafilelibs::FileStats stats;
   {
-    auto writer = rawdatafilelibs::create_raw_data_file(file_name, metadata, make_geo_id_map());
+    auto writer = daqdatafilelibs::create_raw_data_file(file_name, metadata, make_geo_id_map());
     writer->write(make_trigger_record(1));
     writer->write(make_trigger_record(2));
     writer->close();
@@ -672,7 +673,7 @@ BOOST_AUTO_TEST_CASE(RecoverCompressedFile)
   auto expected = make_unfinished_hdf5_file(file_name, 6);
   BOOST_REQUIRE(expected.recorded_size < expected.uncompressed_raw_data_size); // the data did compress
 
-  auto report = rawdatafilelibs::recover_raw_data_file(file_name + ".writing", true);
+  auto report = daqdatafilelibs::recover_raw_data_file(file_name + ".writing", true);
   BOOST_REQUIRE(report.applied && report.renamed);
   BOOST_REQUIRE_EQUAL(report.scan.readable_records, 2);
   BOOST_REQUIRE_EQUAL(report.scan.unreadable_records, 0);
@@ -687,14 +688,14 @@ BOOST_AUTO_TEST_CASE(RecoverCompressedFile)
     BOOST_REQUIRE(file.getAttribute("closing_timestamp").getDataType() == HighFive::create_datatype<size_t>());
     BOOST_REQUIRE(file.getAttribute("file_recovery_timestamp").getDataType() == HighFive::create_datatype<int64_t>());
   }
-  auto reader = rawdatafilelibs::open_raw_data_file(file_name);
+  auto reader = daqdatafilelibs::open_raw_data_file(file_name);
   BOOST_REQUIRE_EQUAL(reader->get_metadata().closing_timestamp_ms, report.scan.last_modified_ms);
   BOOST_REQUIRE(reader->get_metadata().recovery_timestamp_ms > 0);
   BOOST_REQUIRE_EQUAL(reader->get_trigger_record(RecordID{ 2 }).get_fragments_ref().size(), test_fragments.size());
   reader->close();
 
   // nothing left to do
-  BOOST_REQUIRE(rawdatafilelibs::recover_raw_data_file(file_name, true).changes.empty());
+  BOOST_REQUIRE(daqdatafilelibs::recover_raw_data_file(file_name, true).changes.empty());
   std::filesystem::remove_all(dir);
 }
 
@@ -704,7 +705,7 @@ BOOST_AUTO_TEST_CASE(RecoveryDryRunChangesNothing)
   const std::string file_name = dir + "/dry.hdf5";
   make_unfinished_hdf5_file(file_name, 0);
 
-  auto report = rawdatafilelibs::recover_raw_data_file(file_name + ".writing", false);
+  auto report = daqdatafilelibs::recover_raw_data_file(file_name + ".writing", false);
   BOOST_REQUIRE(!report.applied && !report.changes.empty());
   HighFive::File file(file_name + ".writing", HighFive::File::ReadOnly);
   BOOST_REQUIRE(!file.hasAttribute("closing_timestamp") && !file.hasAttribute("file_recovery_timestamp"));
@@ -730,7 +731,7 @@ BOOST_AUTO_TEST_CASE(RecoveryWithAnUnreadableFragment)
     reader.close();
   }
 
-  auto report = rawdatafilelibs::recover_raw_data_file(file_name + ".writing", false);
+  auto report = daqdatafilelibs::recover_raw_data_file(file_name + ".writing", false);
   BOOST_REQUIRE_EQUAL(report.scan.readable_records, 1);
   BOOST_REQUIRE_EQUAL(report.scan.unreadable_records, 1);
   BOOST_REQUIRE_EQUAL(report.scan.calculated_stats.recorded_size, full.recorded_size - lost);
@@ -748,8 +749,8 @@ BOOST_AUTO_TEST_CASE(TruncatedFileIsNotRecovered)
   const auto truncated_size = std::filesystem::file_size(unfinished) / 2;
   std::filesystem::resize_file(unfinished, truncated_size);
 
-  BOOST_CHECK_THROW(rawdatafilelibs::recover_raw_data_file(unfinished, false), rawdatafilelibs::RecoveryFailed);
-  BOOST_CHECK_THROW(rawdatafilelibs::recover_raw_data_file(unfinished, true), rawdatafilelibs::RecoveryFailed);
+  BOOST_CHECK_THROW(daqdatafilelibs::recover_raw_data_file(unfinished, false), daqdatafilelibs::RecoveryFailed);
+  BOOST_CHECK_THROW(daqdatafilelibs::recover_raw_data_file(unfinished, true), daqdatafilelibs::RecoveryFailed);
   BOOST_REQUIRE(std::filesystem::exists(unfinished));
   BOOST_REQUIRE_EQUAL(std::filesystem::file_size(unfinished), truncated_size);
   BOOST_REQUIRE(!std::filesystem::exists(file_name));
@@ -762,7 +763,7 @@ BOOST_AUTO_TEST_CASE(StringTimestamps)
   const auto dir = make_test_dir("StringTimestamps");
   const std::string file_name = dir + "/strings.hdf5";
   {
-    auto writer = rawdatafilelibs::create_raw_data_file(file_name, make_metadata(), make_geo_id_map());
+    auto writer = daqdatafilelibs::create_raw_data_file(file_name, make_metadata(), make_geo_id_map());
     writer->close();
   }
   {
@@ -770,7 +771,7 @@ BOOST_AUTO_TEST_CASE(StringTimestamps)
     file.deleteAttribute("creation_timestamp");
     file.createAttribute("creation_timestamp", std::string("1600000000456"));
   }
-  auto reader = rawdatafilelibs::open_raw_data_file(file_name);
+  auto reader = daqdatafilelibs::open_raw_data_file(file_name);
   BOOST_REQUIRE_EQUAL(reader->get_metadata().creation_timestamp_ms, 1600000000456);
   reader->close();
   std::filesystem::remove_all(dir);

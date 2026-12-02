@@ -1,4 +1,4 @@
-"""Tests of reading and writing HDF5 raw data files from Python, through rawdatafilelibs (both the
+"""Tests of reading and writing HDF5 raw data files from Python, through daqdatafilelibs (both the
 C++-mirror bindings and the Pythonic layer) and through the deprecated hdf5libs.HDF5RawDataFile.
 Needs HDF5LIBS_TestWriter on PATH (it is, in a work area with hdf5libs built). Run with:
     pytest -v sourcecode/hdf5libs/test/python
@@ -13,9 +13,9 @@ import warnings
 
 import pytest
 
+import daqdatafilelibs
 import daqdataformats
 import detdataformats
-import rawdatafilelibs
 import hdf5libs
 
 APPS_DIR = pathlib.Path(__file__).resolve().parent.parent / "apps"
@@ -38,7 +38,7 @@ def test_file(tmp_path_factory):
 
 def test_pythonic_reading(test_file):
     path, conf = test_file
-    with rawdatafilelibs.open(path) as f:
+    with daqdatafilelibs.open(path) as f:
         assert f.record_type == "TriggerRecord"
         assert f.metadata.run_number == conf["run_number"]
         assert f.metadata.layout_version == hdf5libs.CURRENT_FILE_LAYOUT_VERSION
@@ -65,7 +65,7 @@ def test_pythonic_reading(test_file):
 
 def test_backend_extras(test_file):
     path, _ = test_file
-    with rawdatafilelibs.open(path) as f:
+    with daqdatafilelibs.open(path) as f:
         backend = f.backend
         assert isinstance(backend, hdf5libs.HDF5ReaderBackend)
         assert not backend.is_legacy_layout()
@@ -84,7 +84,7 @@ def test_compatibility_names_match_hdf5rawdatafile(test_file):
         old = hdf5libs.HDF5RawDataFile(str(path))
     assert any(issubclass(w.category, DeprecationWarning) for w in caught)
 
-    with contextlib.closing(old), rawdatafilelibs.open(path) as new:
+    with contextlib.closing(old), daqdatafilelibs.open(path) as new:
         assert new.get_all_record_ids() == [tuple(rid) for rid in old.get_all_record_ids()]
         with pytest.deprecated_call():
             assert new.get_all_trigger_record_ids() == [tuple(rid) for rid in old.get_all_trigger_record_ids()]
@@ -107,10 +107,10 @@ def test_copy_records_to_new_files(test_file, tmp_path):
     Only the odd-numbered records are copied, to exercise filtering.
     """
     path, _ = test_file
-    rawdatafilelibs.clear_in_memory_files()
-    with rawdatafilelibs.open(path) as source:
+    daqdatafilelibs.clear_in_memory_files()
+    with daqdatafilelibs.open(path) as source:
         for destination in (tmp_path / "copy.hdf5", "copy.rdfmem"):
-            with rawdatafilelibs.create(destination, "TriggerRecord", geo_id_map=source.geo_id_map,
+            with daqdatafilelibs.create(destination, "TriggerRecord", geo_id_map=source.geo_id_map,
                                         run_number=source.metadata.run_number) as writer:
                 for record in source:
                     if record.number % 2 == 1:
@@ -118,7 +118,7 @@ def test_copy_records_to_new_files(test_file, tmp_path):
                 with pytest.raises(RuntimeError, match="already exists"):
                     writer.write(source[1].assemble())
 
-            with rawdatafilelibs.open(destination) as copy:
+            with daqdatafilelibs.open(destination) as copy:
                 assert [rid.number for rid in copy.record_ids] == [1, 3, 5]
                 for record in copy:
                     original = source[record.id]
@@ -126,27 +126,27 @@ def test_copy_records_to_new_files(test_file, tmp_path):
                     for source_id in record.source_ids():
                         assert (record.fragment(source_id).get_data_bytes()
                                 == original.fragment(source_id).get_data_bytes())
-    rawdatafilelibs.clear_in_memory_files()
+    daqdatafilelibs.clear_in_memory_files()
 
 
 def test_file_open_for_writing_is_hidden_from_readers_until_closed(test_file, tmp_path):
     path, _ = test_file
     destination = tmp_path / "inprogress.hdf5"
-    with rawdatafilelibs.open(path) as source:
-        writer = rawdatafilelibs.create(destination, "TriggerRecord")
+    with daqdatafilelibs.open(path) as source:
+        writer = daqdatafilelibs.create(destination, "TriggerRecord")
         writer.write(source[1].assemble())
         assert not destination.exists()
         assert pathlib.Path(str(destination) + ".writing").exists()
         writer.close()
     assert destination.exists()
-    with rawdatafilelibs.open(destination) as copy:
+    with daqdatafilelibs.open(destination) as copy:
         assert copy.metadata.closing_timestamp_ms >= copy.metadata.creation_timestamp_ms > 0
         assert copy.metadata.stats.recorded_size > 0
 
 
 def test_file_attributes_through_the_backend(test_file):
     path, conf = test_file
-    with rawdatafilelibs.open(path) as f:
+    with daqdatafilelibs.open(path) as f:
         backend = f.backend
         names = backend.get_attribute_names()
         assert {"run_number", "creation_timestamp", "record_type"} <= set(names)
@@ -163,14 +163,14 @@ def test_recover_an_unfinished_file(test_file, tmp_path):
     unfinished = tmp_path / "recovered.hdf5.writing"
     shutil.copy(path, unfinished)  # a complete file still under its in-progress name
 
-    report = rawdatafilelibs.recover_raw_data_file(str(unfinished))
+    report = daqdatafilelibs.recover_raw_data_file(str(unfinished))
     assert not report.applied and report.final_path == str(tmp_path / "recovered.hdf5")
     assert any(change.startswith("rename to") for change in report.changes)
     assert unfinished.exists()
 
-    report = rawdatafilelibs.recover_raw_data_file(str(unfinished), apply=True)
+    report = daqdatafilelibs.recover_raw_data_file(str(unfinished), apply=True)
     assert report.applied and report.renamed and "Done" in str(report)
-    with rawdatafilelibs.open(tmp_path / "recovered.hdf5") as f:
+    with daqdatafilelibs.open(tmp_path / "recovered.hdf5") as f:
         assert f.metadata.recovery_timestamp_ms > 0
         assert f.backend.get_attribute("file_recovery_timestamp") == f.metadata.recovery_timestamp_ms
 
@@ -178,18 +178,18 @@ def test_recover_an_unfinished_file(test_file, tmp_path):
 def test_shared_geo_id_gives_the_first_source_id(test_file):
     """The compatibility get_frag(record, geo_id) answers like HDF5RawDataFile: the first SourceID."""
     path, _ = test_file
-    rawdatafilelibs.clear_in_memory_files()
-    with rawdatafilelibs.open(path) as source:
+    daqdatafilelibs.clear_in_memory_files()
+    with daqdatafilelibs.open(path) as source:
         record = source[1]
         first, second = list(record.source_ids())[:2]
         shared = 0x0001000200030003  # an encoded GeoID listed under both SourceIDs
-        geo_id_map = daqdataformats.SourceIDGeoIDMap.from_encoded({first: [shared], second: [shared]})
-        with rawdatafilelibs.create("shared.rdfmem", "TriggerRecord", geo_id_map=geo_id_map) as writer:
+        geo_id_map = daqdatafilelibs.geo_id_map_from_encoded({first: [shared], second: [shared]})
+        with daqdatafilelibs.create("shared.rdfmem", "TriggerRecord", geo_id_map=geo_id_map) as writer:
             writer.write(record.assemble())
-    with rawdatafilelibs.open("shared.rdfmem") as copy:
+    with daqdatafilelibs.open("shared.rdfmem") as copy:
         assert copy.geo_id_map.get_source_id(detdataformats.GeoID.decode(shared)) is None
-        owners = copy.geo_id_map.get_source_ids(detdataformats.GeoID.decode(shared))
+        owners = daqdatafilelibs.get_source_ids(copy.geo_id_map, detdataformats.GeoID.decode(shared))
         assert len(owners) == 2 and set(owners) == {first, second}
         with pytest.deprecated_call():
             assert copy.get_frag(1, shared).get_element_id() == owners[0]
-    rawdatafilelibs.clear_in_memory_files()
+    daqdatafilelibs.clear_in_memory_files()

@@ -10,7 +10,7 @@ find_package(ers REQUIRED)
 find_package(HighFive REQUIRED)
 find_package(appmodel REQUIRED)
 find_package(daqdataformats REQUIRED)
-find_package(rawdatafilelibs REQUIRED)
+find_package(daqdatafilelibs REQUIRED)
 find_package(detdataformats REQUIRED)
 find_package(trgdataformats REQUIRED)
 find_package(nlohmann_json REQUIRED)
@@ -18,10 +18,10 @@ find_package(Boost COMPONENTS iostreams unit_test_framework REQUIRED)
 
 ##############################################################################
 # Main library
-daq_add_library (HDF5FileLayout.cpp HDF5SourceIDHandler.cpp HDF5Backend.cpp HDF5RawDataFile.cpp LINK_LIBRARIES stdc++fs ers::ers HighFive daqdataformats::daqdataformats detdataformats::detdataformats trgdataformats::trgdataformats rawdatafilelibs::rawdatafilelibs appmodel::appmodel logging::logging nlohmann_json::nlohmann_json)
+daq_add_library (HDF5FileLayout.cpp HDF5SourceIDHandler.cpp HDF5Backend.cpp HDF5RawDataFile.cpp LINK_LIBRARIES stdc++fs ers::ers HighFive daqdataformats::daqdataformats detdataformats::detdataformats trgdataformats::trgdataformats daqdatafilelibs::daqdatafilelibs appmodel::appmodel logging::logging nlohmann_json::nlohmann_json)
 
 ##############################################################################
-# Plugins: the HDF5 backend for rawdatafilelibs, for files named "*.hdf5"
+# Plugins: the HDF5 backend for daqdatafilelibs, for files named "*.hdf5"
 daq_add_plugin(hdf5 duneRawDataFileBackend LINK_LIBRARIES hdf5libs)
 
 ##############################################################################

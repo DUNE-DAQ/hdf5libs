@@ -1,8 +1,8 @@
 /**
- * @file HDF5Backend.hpp The HDF5 format for rawdatafilelibs: reader and writer backends
+ * @file HDF5Backend.hpp The HDF5 format for daqdatafilelibs: reader and writer backends
  *
- * These implement the rawdatafilelibs backend interfaces for DUNE DAQ HDF5 files, and are
- * available as the "hdf5" plugin, so rawdatafilelibs::open_raw_data_file("x.hdf5") uses them.
+ * These implement the daqdatafilelibs backend interfaces for DUNE DAQ HDF5 files, and are
+ * available as the "hdf5" plugin, so daqdatafilelibs::open_raw_data_file("x.hdf5") uses them.
  * The on-disk layout is the one written by HDF5RawDataFile (currently file layout version 7).
  *
  * Besides the backend interface, both classes offer some HDF5-only "expert" functions (the
@@ -20,11 +20,11 @@
 #include "hdf5libs/HDF5FileLayout.hpp"
 #include "hdf5libs/HDF5FileLayoutParameters.hpp"
 
-#include "rawdatafilelibs/Backend.hpp"
-#include "rawdatafilelibs/FileMetadata.hpp"
+#include "daqdatafilelibs/Backend.hpp"
+#include "daqdatafilelibs/FileMetadata.hpp"
 
 #include "daqdataformats/RecordID.hpp"
-#include "daqdataformats/RecordIndex.hpp"
+#include "daqdatafilelibs/RecordIndex.hpp"
 #include "daqdataformats/SourceID.hpp"
 #include "daqdataformats/SourceIDGeoIDMap.hpp"
 
@@ -45,7 +45,7 @@ namespace dunedaq::hdf5libs {
 // The standard layout for a record type, used when a writer isn't given one: "TriggerRecord"
 // records with 4 sequence-number digits, or "TimeSlice" records with none.
 HDF5FileLayoutParameters
-default_file_layout_parameters(rawdatafilelibs::RecordType record_type);
+default_file_layout_parameters(daqdatafilelibs::RecordType record_type);
 
 // The paths of all datasets below a group, depth first in name order
 std::vector<std::string>
@@ -59,7 +59,7 @@ collect_dataset_paths(const HighFive::Group& group, const std::string& group_pat
  * paths; those files give no fragment types or subdetectors, and their record headers get
  * the default (invalid) SourceID.
  */
-class HDF5ReaderBackend : public rawdatafilelibs::ReaderBackend
+class HDF5ReaderBackend : public daqdatafilelibs::ReaderBackend
 {
 public:
   using RecordID = daqdataformats::RecordID;
@@ -69,11 +69,11 @@ public:
   explicit HDF5ReaderBackend(bool allow_writing = false);
 
   void open(const std::string& path) override;
-  rawdatafilelibs::FileMetadata read_metadata() override;
+  daqdatafilelibs::FileMetadata read_metadata() override;
   daqdataformats::SourceIDGeoIDMap read_geo_id_map() override;
   std::set<RecordID> read_record_ids() override;
-  daqdataformats::RecordIndex read_record_index(const RecordID& record_id) override;
-  rawdatafilelibs::Blob read_blob(const RecordID& record_id, const SourceID& source_id) override;
+  daqdatafilelibs::RecordIndex read_record_index(const RecordID& record_id) override;
+  daqdatafilelibs::Blob read_blob(const RecordID& record_id, const SourceID& source_id) override;
   void close() override;
 
   // HDF5-only; not needed to read records
@@ -94,7 +94,7 @@ public:
   std::vector<std::string> get_dataset_paths(const std::string& group_path = "");
 
   // The bytes of any dataset, by path; throws InvalidHDF5Dataset
-  rawdatafilelibs::Blob read_dataset(const std::string& dataset_path);
+  daqdatafilelibs::Blob read_dataset(const std::string& dataset_path);
 
   HDF5ReaderBackend(const HDF5ReaderBackend&) = delete;
   HDF5ReaderBackend& operator=(const HDF5ReaderBackend&) = delete;
@@ -104,7 +104,7 @@ public:
 private:
   struct RecordContents
   {
-    daqdataformats::RecordIndex index;
+    daqdatafilelibs::RecordIndex index;
     std::map<SourceID, std::string> dataset_paths;
   };
 
@@ -138,33 +138,33 @@ struct HDF5WriterOptions
  * The file is always newly created (HighFive::File::Excl): an existing file is never
  * reopened, appended to or overwritten.
  */
-class HDF5WriterBackend : public rawdatafilelibs::WriterBackend
+class HDF5WriterBackend : public daqdatafilelibs::WriterBackend
 {
 public:
   explicit HDF5WriterBackend(HDF5WriterOptions options = {});
 
   void open(const std::string& path,
-            const rawdatafilelibs::FileMetadata& metadata,
+            const daqdatafilelibs::FileMetadata& metadata,
             const daqdataformats::SourceIDGeoIDMap& geo_id_map) override;
   bool record_exists(const daqdataformats::RecordID& record_id) override;
-  void write_record(const daqdataformats::RecordIndex& index,
-                    const rawdatafilelibs::BlobView& header,
-                    const std::vector<rawdatafilelibs::BlobView>& fragments) override;
+  void write_record(const daqdatafilelibs::RecordIndex& index,
+                    const daqdatafilelibs::BlobView& header,
+                    const std::vector<daqdatafilelibs::BlobView>& fragments) override;
   // Unlinks the record's group (HDF5 doesn't give the space back, so the file size stays as it is)
   void discard_record(const daqdataformats::RecordID& record_id) override;
-  rawdatafilelibs::FileStats get_stats() const override { return m_stats; }
-  void close(const rawdatafilelibs::FileMetadata& final_metadata) override;
+  daqdatafilelibs::FileStats get_stats() const override { return m_stats; }
+  void close(const daqdatafilelibs::FileMetadata& final_metadata) override;
 
-  // Recovery of unfinished files (rawdatafilelibs::recover_raw_data_file()). The recalculated
+  // Recovery of unfinished files (daqdatafilelibs::recover_raw_data_file()). The recalculated
   // recorded_size is the storage size of each readable dataset (after compression), as close()
   // counts it; uncompressed_raw_data_size their byte counts; total_file_size the file's size.
   // Missing values are stored with the attribute names and types of the file's layout version
   // (closing_timestamp as a string before version 6), and the recovery time as
   // "file_recovery_timestamp".
-  rawdatafilelibs::RecoveryScan scan_for_recovery(const std::string& path) override;
+  daqdatafilelibs::RecoveryScan scan_for_recovery(const std::string& path) override;
   void store_recovery_metadata(const std::string& path,
-                               const rawdatafilelibs::RecoveryScan& scan,
-                               const rawdatafilelibs::FileMetadata& final_metadata) override;
+                               const daqdatafilelibs::RecoveryScan& scan,
+                               const daqdatafilelibs::FileMetadata& final_metadata) override;
 
   // HDF5-only; not needed to write records
 
@@ -188,8 +188,8 @@ private:
   unsigned m_compression_level{ 0 }; // NOLINT(build/unsigned)
   std::unique_ptr<HighFive::File> m_file;
   std::unique_ptr<HDF5FileLayout> m_file_layout;
-  rawdatafilelibs::FileStats m_stats;
-  rawdatafilelibs::FileStats m_stats_before_record; // restored by discard_record()
+  daqdatafilelibs::FileStats m_stats;
+  daqdatafilelibs::FileStats m_stats_before_record; // restored by discard_record()
 };
 
 } // namespace dunedaq::hdf5libs
