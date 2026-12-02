@@ -8,8 +8,9 @@
 
 #include "hdf5libs/HDF5RawDataFile.hpp"
 
-#include "rawdatafilelibs/FileUtils.hpp"
-#include "rawdatafilelibs/Issues.hpp"
+#include "daqdatafilelibs/FileUtils.hpp"
+#include "daqdatafilelibs/Issues.hpp"
+#include "daqdatafilelibs/SourceIDGeoIDMapUtils.hpp"
 
 #include "logging/Logging.hpp"
 
@@ -30,7 +31,7 @@ namespace hdf5libs {
 void
 rename_without_replacing(const std::string& from, const std::string& to)
 {
-  rawdatafilelibs::rename_without_replacing(from, to);
+  daqdatafilelibs::rename_without_replacing(from, to);
 }
 
 namespace {
@@ -89,20 +90,20 @@ HDF5RawDataFile::HDF5RawDataFile(const std::string file_name,
                                  "file is never reused or overwritten; the given open_flags are ignored."));
   }
 
-  rawdatafilelibs::FileMetadata metadata;
+  daqdatafilelibs::FileMetadata metadata;
   metadata.run_number = run_number;
   metadata.file_index = file_index;
   metadata.application_name = application_name;
-  metadata.record_type = rawdatafilelibs::string_to_record_type(fl_params.record_name_prefix);
+  metadata.record_type = daqdatafilelibs::string_to_record_type(fl_params.record_name_prefix);
   metadata.compression_level = compression_level;
-  m_geo_id_map = daqdataformats::SourceIDGeoIDMap::from_encoded(srcid_geoid_map);
+  m_geo_id_map = daqdatafilelibs::geo_id_map_from_encoded(srcid_geoid_map);
 
   // this constructor's callers write the run-context attributes themselves, if at all
   open_for_writing(file_name, metadata, fl_params, inprogress_filename_suffix, false);
 }
 
 HDF5RawDataFile::HDF5RawDataFile(const std::string& file_name,
-                                 const rawdatafilelibs::FileMetadata& metadata,
+                                 const daqdatafilelibs::FileMetadata& metadata,
                                  const HDF5FileLayoutParameters& fl_params,
                                  const daqdataformats::SourceIDGeoIDMap& geo_id_map,
                                  const std::string& inprogress_filename_suffix)
@@ -114,15 +115,15 @@ HDF5RawDataFile::HDF5RawDataFile(const std::string& file_name,
 
 void
 HDF5RawDataFile::open_for_writing(const std::string& file_name,
-                                  rawdatafilelibs::FileMetadata metadata,
+                                  daqdatafilelibs::FileMetadata metadata,
                                   const HDF5FileLayoutParameters& fl_params,
                                   const std::string& inprogress_filename_suffix,
                                   bool write_run_context_attributes)
 {
-  if (metadata.record_type == rawdatafilelibs::RecordType::kUnknown) {
-    metadata.record_type = rawdatafilelibs::string_to_record_type(fl_params.record_name_prefix);
+  if (metadata.record_type == daqdatafilelibs::RecordType::kUnknown) {
+    metadata.record_type = daqdatafilelibs::string_to_record_type(fl_params.record_name_prefix);
   }
-  if (metadata.record_type == rawdatafilelibs::RecordType::kUnknown) {
+  if (metadata.record_type == daqdatafilelibs::RecordType::kUnknown) {
     // the layout check reports an unknown record name (InvalidRecordName)
     HDF5FileLayout layout_check(fl_params);
   }
@@ -134,9 +135,9 @@ HDF5RawDataFile::open_for_writing(const std::string& file_name,
   auto* backend_ptr = backend.get();
 
   try {
-    m_writer = std::make_unique<rawdatafilelibs::RawDataFileWriter>(
+    m_writer = std::make_unique<daqdatafilelibs::RawDataFileWriter>(
       std::move(backend), file_name, metadata, m_geo_id_map, inprogress_filename_suffix);
-  } catch (rawdatafilelibs::FileOpenFailed const& excpt) {
+  } catch (daqdatafilelibs::FileOpenFailed const& excpt) {
     throw FileOpenFailed(ERS_HERE, file_name + inprogress_filename_suffix, excpt.message(), excpt);
   }
   m_writer_backend = backend_ptr;
@@ -164,8 +165,8 @@ HDF5RawDataFile::HDF5RawDataFile(const std::string& file_name, bool allow_writin
   auto backend = std::make_unique<HDF5ReaderBackend>(allow_writing);
   auto* backend_ptr = backend.get();
   try {
-    m_reader = std::make_unique<rawdatafilelibs::RawDataFileReader>(std::move(backend), file_name);
-  } catch (rawdatafilelibs::FileOpenFailed const& excpt) {
+    m_reader = std::make_unique<daqdatafilelibs::RawDataFileReader>(std::move(backend), file_name);
+  } catch (daqdatafilelibs::FileOpenFailed const& excpt) {
     // pass on the hdf5libs issue that the backend raised (e.g. BadRecordType), if there was one
     if (auto const* cause = excpt.cause(); cause != nullptr) {
       if (std::string(cause->get_class_name()).rfind("hdf5libs::", 0) == 0) {
@@ -207,7 +208,7 @@ HDF5RawDataFile::close()
     m_writer_backend = nullptr;
     try {
       writer->close();
-    } catch (rawdatafilelibs::FileCloseFailed const& excpt) {
+    } catch (daqdatafilelibs::FileCloseFailed const& excpt) {
       m_closed_file_name = writer->get_current_file_name();
       throw FileCloseFailed(ERS_HERE, m_closed_file_name, excpt.message(), excpt);
     }
@@ -263,7 +264,7 @@ HDF5RawDataFile::close()
 
   try {
     reader->close();
-  } catch (rawdatafilelibs::FileCloseFailed const& excpt) {
+  } catch (daqdatafilelibs::FileCloseFailed const& excpt) {
     throw FileCloseFailed(ERS_HERE, open_file_name, excpt.message(), excpt);
   }
 
@@ -292,7 +293,7 @@ HDF5RawDataFile::get_file_name() const
   return m_closed_file_name.empty() ? m_bare_file_name : m_closed_file_name;
 }
 
-rawdatafilelibs::FileStats
+daqdatafilelibs::FileStats
 HDF5RawDataFile::get_stats() const noexcept
 {
   if (m_writer != nullptr) {
@@ -317,7 +318,7 @@ HDF5RawDataFile::get_h5_file() const
   throw FileOpenFailed(ERS_HERE, m_bare_file_name, "the file has been closed");
 }
 
-rawdatafilelibs::RawDataFileReader&
+daqdatafilelibs::RawDataFileReader&
 HDF5RawDataFile::get_reader() const
 {
   if (m_reader == nullptr) {
@@ -396,7 +397,7 @@ HDF5RawDataFile::throw_if_record_id_not_found(const record_id_t& rid)
   }
 }
 
-const daqdataformats::RecordIndex&
+const daqdatafilelibs::RecordIndex&
 HDF5RawDataFile::get_index(const record_id_t& rid)
 {
   throw_if_record_id_not_found(rid);
@@ -406,7 +407,7 @@ HDF5RawDataFile::get_index(const record_id_t& rid)
 daqdataformats::SourceIDGeoIDMap
 HDF5RawDataFile::get_record_geo_id_map(const record_id_t& rid)
 {
-  return m_geo_id_map.restricted_to(get_index(rid));
+  return daqdatafilelibs::restricted_to(m_geo_id_map, get_index(rid));
 }
 
 /**
@@ -668,25 +669,25 @@ HDF5RawDataFile::get_fragment_dataset_paths(const record_id_t& rid, const std::s
 HDF5SourceIDHandler::source_id_geo_id_map_t
 HDF5RawDataFile::get_srcid_geoid_map() const
 {
-  return m_geo_id_map.to_encoded();
+  return daqdatafilelibs::geo_id_map_to_encoded(m_geo_id_map);
 }
 
 std::set<uint64_t> // NOLINT(build/unsigned)
 HDF5RawDataFile::get_all_geo_ids() const
 {
-  return encoded_geo_id_set(m_geo_id_map.get_all_geo_ids());
+  return encoded_geo_id_set(daqdatafilelibs::get_all_geo_ids(m_geo_id_map));
 }
 
 std::set<uint64_t> // NOLINT(build/unsigned)
 HDF5RawDataFile::get_geo_ids(const record_id_t& rid)
 {
-  return encoded_geo_id_set(get_record_geo_id_map(rid).get_all_geo_ids());
+  return encoded_geo_id_set(daqdatafilelibs::get_all_geo_ids(get_record_geo_id_map(rid)));
 }
 
 std::set<uint64_t> // NOLINT(build/unsigned)
 HDF5RawDataFile::get_geo_ids_for_subdetector(const record_id_t& rid, const detdataformats::DetID::Subdetector subdet)
 {
-  return encoded_geo_id_set(get_record_geo_id_map(rid).get_geo_ids(subdet));
+  return encoded_geo_id_set(daqdatafilelibs::get_geo_ids(get_record_geo_id_map(rid), subdet));
 }
 
 // get all SourceIDs for given record ID: the fragments' and the record header's
@@ -717,7 +718,7 @@ HDF5RawDataFile::get_source_ids_for_subsystem(const record_id_t& rid,
                                               const daqdataformats::SourceID::Subsystem subsystem)
 {
   auto const& index = get_index(rid);
-  daqdataformats::SourceIDSelector selector;
+  daqdatafilelibs::SourceIDSelector selector;
   selector.subsystem = subsystem;
   std::set<daqdataformats::SourceID> source_ids = index.get_fragment_source_ids(selector);
   if (index.get_header_source_id().subsystem == subsystem) {
@@ -729,7 +730,7 @@ HDF5RawDataFile::get_source_ids_for_subsystem(const record_id_t& rid,
 std::set<daqdataformats::SourceID>
 HDF5RawDataFile::get_source_ids_for_fragment_type(const record_id_t& rid, const daqdataformats::FragmentType frag_type)
 {
-  daqdataformats::SourceIDSelector selector;
+  daqdatafilelibs::SourceIDSelector selector;
   selector.fragment_type = frag_type;
   return get_index(rid).get_fragment_source_ids(selector);
 }
@@ -746,7 +747,7 @@ HDF5RawDataFile::get_source_ids_for_fragtype_and_subdetector(const record_id_t& 
   if (subdet == detdataformats::DetID::Subdetector::kUnknown)
     throw InvalidSubdetectorString(ERS_HERE, subdet_name);
 
-  daqdataformats::SourceIDSelector selector;
+  daqdatafilelibs::SourceIDSelector selector;
   selector.fragment_type = frag_type;
   selector.subdetector = subdet;
   return get_index(rid).get_fragment_source_ids(selector);
@@ -755,7 +756,7 @@ HDF5RawDataFile::get_source_ids_for_fragtype_and_subdetector(const record_id_t& 
 std::set<daqdataformats::SourceID>
 HDF5RawDataFile::get_source_ids_for_subdetector(const record_id_t& rid, const detdataformats::DetID::Subdetector subdet)
 {
-  daqdataformats::SourceIDSelector selector;
+  daqdatafilelibs::SourceIDSelector selector;
   selector.subdetector = subdet;
   return get_index(rid).get_fragment_source_ids(selector);
 }
@@ -916,7 +917,8 @@ HDF5RawDataFile::get_source_id_for_geo_id(const record_id_t& rid,
 {
   // as in earlier releases, the first (lowest) SourceID, even for a GeoID that the file lists under
   // more than one SourceID (SourceIDGeoIDMap::get_source_id() gives no answer for those)
-  auto source_ids = get_record_geo_id_map(rid).get_source_ids(detdataformats::GeoID::decode(requested_geo_id));
+  auto source_ids =
+    daqdatafilelibs::get_source_ids(get_record_geo_id_map(rid), detdataformats::GeoID::decode(requested_geo_id));
   return source_ids.empty() ? daqdataformats::SourceID() : source_ids.front();
 }
 
