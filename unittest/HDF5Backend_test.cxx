@@ -329,7 +329,8 @@ BOOST_AUTO_TEST_CASE(OnDiskLayout)
   BOOST_REQUIRE(file.getAttribute("creation_timestamp").getDataType() == HighFive::create_datatype<size_t>());
   BOOST_REQUIRE(file.getAttribute("closing_timestamp").getDataType() == HighFive::create_datatype<size_t>());
   BOOST_REQUIRE(file.getAttribute("compression_level").getDataType() == HighFive::create_datatype<unsigned>());
-  BOOST_REQUIRE_EQUAL(read_attribute<uint32_t>(file, "filelayout_version"), 7); // NOLINT(build/unsigned)
+  BOOST_REQUIRE_EQUAL(read_attribute<uint32_t>(file, "filelayout_version"), // NOLINT(build/unsigned)
+                      HDF5FileLayout::s_file_layout_version);
   BOOST_REQUIRE_EQUAL(read_attribute<std::string>(file, "record_type"), "TriggerRecord");
   BOOST_REQUIRE_EQUAL(read_attribute<std::string>(file, "run_was_for_test_purposes"), "true");
   BOOST_REQUIRE_EQUAL(read_attribute<size_t>(file, "creation_timestamp"), 1700000000123);
@@ -337,9 +338,16 @@ BOOST_AUTO_TEST_CASE(OnDiskLayout)
   const std::string record_group = "/TriggerRecord000001.0000";
   BOOST_REQUIRE(file.exist(record_group + "/RawData/" + header_source_id.to_string() + "_TriggerRecordHeader"));
   for (auto const& spec : test_fragments) {
-    BOOST_REQUIRE(file.exist(record_group + "/RawData/" + spec.source_id.to_string() + "_" +
-                             daqdataformats::fragment_type_to_string(spec.fragment_type)));
+    const std::string fragment_path = record_group + "/RawData/" + spec.source_id.to_string() + "_" +
+                                      daqdataformats::fragment_type_to_string(spec.fragment_type);
+    BOOST_REQUIRE(file.exist(fragment_path));
+    // from layout version 8 on, the fragment's header is an attribute and the dataset holds the payload
+    auto fragment_header =
+      file.getDataSet(fragment_path).getAttribute(HDF5FileLayout::s_fragment_header_attribute_name);
+    BOOST_REQUIRE_EQUAL(fragment_header.getSpace().getElementCount(), sizeof(daqdataformats::FragmentHeader));
   }
+  BOOST_REQUIRE(!file.getDataSet(record_group + "/RawData/" + header_source_id.to_string() + "_TriggerRecordHeader")
+                   .hasAttribute(HDF5FileLayout::s_fragment_header_attribute_name));
   auto group = file.getGroup(record_group);
   auto group_attribute_names = group.listAttributeNames();
   BOOST_REQUIRE(
@@ -725,7 +733,8 @@ BOOST_AUTO_TEST_CASE(RecoveryWithAnUnreadableFragment)
     reader.open(file_name + ".writing");
     const std::string path = reader.get_dataset_path(RecordID{ 2 }, test_fragments[1].source_id);
     auto& file = reader.get_file();
-    lost = file.getDataSet(path).getStorageSize();
+    // the dataset and its fragment header attribute, which the writer counts too
+    lost = file.getDataSet(path).getStorageSize() + sizeof(daqdataformats::FragmentHeader);
     auto slash = path.rfind('/');
     file.getGroup(path.substr(0, slash)).unlink(path.substr(slash + 1));
     reader.close();
