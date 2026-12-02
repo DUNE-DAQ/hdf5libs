@@ -5,7 +5,7 @@
 > `daqdatafilelibs::create_raw_data_file()`, which load the `hdf5` backend plugin (`HDF5ReaderBackend`/`HDF5WriterBackend`
 > in `HDF5Backend.hpp`) for `*.hdf5` files, and should iterate over SourceIDs rather than HDF5 dataset paths.
 > `HDF5RawDataFile` is **deprecated** and kept for one release cycle, implemented on top of those classes; see
-> `HDF5RawDataFile.hpp` for the few ways its behaviour has changed. The on-disk layout (version 7) is unchanged.
+> `HDF5RawDataFile.hpp` for the few ways its behaviour has changed. The on-disk layout is the one HDF5RawDataFile writes (version 8 since hdf5libs#149: a fragment's header is an attribute of its dataset).
 
 The _hdflibs_ repository contains the classes that are used for interfacing between _dunedaq_ data applications (writers and readers) and the [HighFive](https://github.com/BlueBrain/HighFive) library to read/write HDF5 files. 
 
