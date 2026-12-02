@@ -95,8 +95,7 @@ public:
   typedef std::set<record_id_t, std::less<>> record_id_set;
 
   inline static const std::string s_inprogress_suffix = ".writing";
-  inline static const std::string s_fragment_header_attr_name = // NOLINT(cert-err58-cpp)
-    HDF5FileLayout::s_fragment_header_attribute_name;
+  static constexpr const char* s_fragment_header_attr_name = HDF5FileLayout::s_fragment_header_attribute_name;
 
   // Constructor for writing. Throws FileOpenFailed if the in-progress or the final name already
   // exists; an existing file is never appended to, overwritten or replaced.
