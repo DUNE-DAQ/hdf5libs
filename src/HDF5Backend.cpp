@@ -23,6 +23,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cstdint>
+#include <cstring>
 #include <exception>
 #include <map>
 #include <memory>
@@ -389,23 +390,85 @@ HDF5ReaderBackend::get_dataset_paths(const std::string& group_path)
   return collect_dataset_paths(m_file->getGroup(top), top);
 }
 
-daqdatafilelibs::Blob
-HDF5ReaderBackend::read_dataset(const std::string& dataset_path)
+HighFive::DataSet
+HDF5ReaderBackend::get_valid_dataset(const std::string& dataset_path)
 {
   check_open();
   HighFive::DataSet data_set = m_file->getGroup("/").getDataSet(dataset_path);
   if (!data_set.isValid()) {
     throw InvalidHDF5Dataset(ERS_HERE, dataset_path, m_file->getName());
   }
+  return data_set;
+}
+
+daqdatafilelibs::Blob
+HDF5ReaderBackend::read_dataset(const std::string& dataset_path)
+{
+  HighFive::DataSet data_set = get_valid_dataset(dataset_path);
   auto buffer = daqdatafilelibs::allocate_blob(data_set.getSpace().getElementCount());
   data_set.read(buffer.data.get());
+  return buffer;
+}
+
+daqdataformats::FragmentHeader
+HDF5ReaderBackend::read_fragment_header(const std::string& dataset_path)
+{
+  HighFive::DataSet data_set = get_valid_dataset(dataset_path);
+  daqdataformats::FragmentHeader header;
+  constexpr size_t header_size = sizeof(daqdataformats::FragmentHeader);
+
+  if (get_file_layout_version() < HDF5FileLayout::s_first_header_attribute_version) {
+    if (data_set.getSpace().getElementCount() < header_size) {
+      throw FragmentSizeMismatch(ERS_HERE, dataset_path, header_size, data_set.getSpace().getElementCount());
+    }
+    data_set.select({ 0, 0 }, { header_size, 1 }).read(reinterpret_cast<char*>(&header)); // NOLINT
+    return header;
+  }
+
+  const std::string attribute_name = HDF5FileLayout::s_fragment_header_attribute_name;
+  if (!data_set.hasAttribute(attribute_name)) {
+    throw InvalidHDF5Attribute(ERS_HERE, attribute_name);
+  }
+  std::vector<char> header_bytes;
+  data_set.getAttribute(attribute_name).read(header_bytes);
+  if (header_bytes.size() != header_size) {
+    throw InvalidHDF5Attribute(ERS_HERE, attribute_name);
+  }
+  std::memcpy(&header, header_bytes.data(), header_size);
+  return header;
+}
+
+daqdatafilelibs::Blob
+HDF5ReaderBackend::read_fragment(const std::string& dataset_path)
+{
+  if (get_file_layout_version() < HDF5FileLayout::s_first_header_attribute_version) {
+    return read_dataset(dataset_path); // the dataset holds the whole fragment
+  }
+
+  HighFive::DataSet data_set = get_valid_dataset(dataset_path);
+  const daqdataformats::FragmentHeader header = read_fragment_header(dataset_path);
+  constexpr size_t header_size = sizeof(daqdataformats::FragmentHeader);
+  const size_t payload_size = data_set.getSpace().getElementCount();
+  if (header.size != header_size + payload_size) {
+    throw FragmentSizeMismatch(ERS_HERE, dataset_path, header.size, header_size + payload_size);
+  }
+
+  auto buffer = daqdatafilelibs::allocate_blob(header_size + payload_size);
+  std::memcpy(buffer.data.get(), &header, header_size);
+  if (payload_size > 0) {
+    data_set.read(buffer.data.get() + header_size); // NOLINT(cppcoreguidelines-pro-bounds-pointer-arithmetic)
+  }
   return buffer;
 }
 
 daqdatafilelibs::Blob
 HDF5ReaderBackend::read_blob(const RecordID& record_id, const SourceID& source_id)
 {
-  return read_dataset(get_dataset_path(record_id, source_id));
+  auto const& path = get_dataset_path(record_id, source_id);
+  if (source_id == load_record(record_id).index.get_header_source_id()) {
+    return read_dataset(path);
+  }
+  return read_fragment(path);
 }
 
 void
@@ -490,7 +553,10 @@ HDF5WriterBackend::record_exists(const daqdataformats::RecordID& record_id)
 }
 
 std::pair<std::string, HighFive::Group>
-HDF5WriterBackend::write_dataset(const std::vector<std::string>& path_elements, const void* data, size_t size)
+HDF5WriterBackend::write_dataset(const std::vector<std::string>& path_elements,
+                                 const void* data,
+                                 size_t size,
+                                 const daqdataformats::FragmentHeader* fragment_header)
 {
   auto& file = get_file();
 
@@ -523,21 +589,28 @@ HDF5WriterBackend::write_dataset(const std::vector<std::string>& path_elements, 
   HighFive::DataSpace data_space({ size, 1 });
   HighFive::DataSetCreateProps create_props;
   HighFive::DataSetAccessProps access_props;
-  if (m_compression_level > 0) {
+  if (m_compression_level > 0 && size > 0) {
     create_props.add(HighFive::Chunking(std::vector<hsize_t>{ size, 1 }));
     create_props.add(HighFive::Deflate(m_compression_level));
   }
 
-  m_stats.uncompressed_raw_data_size += size;
+  // getStorageSize() leaves out attributes, so the header attribute is counted separately
+  const size_t header_size = fragment_header != nullptr ? sizeof(daqdataformats::FragmentHeader) : 0;
+  m_stats.uncompressed_raw_data_size += size + header_size;
 
   auto data_set = sub_group.createDataSet<char>(path_elements.back(), data_space, create_props, access_props);
   if (!data_set.isValid()) {
     throw InvalidHDF5Dataset(ERS_HERE, path_elements.back(), file.getName());
   }
+  if (fragment_header != nullptr) {
+    data_set
+      .createAttribute<char>(HDF5FileLayout::s_fragment_header_attribute_name, HighFive::DataSpace({ header_size }))
+      .write_raw(reinterpret_cast<const char*>(fragment_header)); // NOLINT
+  }
   data_set.write_raw(static_cast<const char*>(data));
   m_stats.total_file_size = file.getFileSize();
   file.flush();
-  m_stats.recorded_size += data_set.getStorageSize();
+  m_stats.recorded_size += data_set.getStorageSize() + header_size;
   return { data_set.getPath(), top_level_group };
 }
 
@@ -556,12 +629,28 @@ HDF5WriterBackend::write_record(const daqdatafilelibs::RecordIndex& index,
   path_map[header.source_id] = header_path;
   HDF5SourceIDHandler::store_record_header_source_id(record_group, header.source_id);
 
+  // from layout version 8 on, a fragment's FragmentHeader is stored as an attribute of the dataset
+  // that holds its payload
+  const bool header_as_attribute = layout.get_version() >= HDF5FileLayout::s_first_header_attribute_version;
+  constexpr size_t fragment_header_size = sizeof(daqdataformats::FragmentHeader);
   for (auto const& fragment : fragments) {
     auto info = index.get_fragment_info(fragment.source_id).value_or(daqdatafilelibs::FragmentInfo{});
-    auto [path, group] =
-      write_dataset(layout.get_fragment_path_elements(record_id, fragment.source_id, info.fragment_type),
-                    fragment.data,
-                    fragment.size);
+    auto path_elements = layout.get_fragment_path_elements(record_id, fragment.source_id, info.fragment_type);
+    std::string path;
+    if (header_as_attribute) {
+      if (fragment.size < fragment_header_size) {
+        throw FragmentSizeMismatch(ERS_HERE, path_elements.back(), fragment_header_size, fragment.size);
+      }
+      daqdataformats::FragmentHeader fragment_header;
+      std::memcpy(&fragment_header, fragment.data, fragment_header_size);
+      path = write_dataset(path_elements,
+                           static_cast<const char*>(fragment.data) + fragment_header_size, // NOLINT
+                           fragment.size - fragment_header_size,
+                           &fragment_header)
+               .first;
+    } else {
+      path = write_dataset(path_elements, fragment.data, fragment.size).first;
+    }
     path_map[fragment.source_id] = path;
   }
 
@@ -627,8 +716,12 @@ HDF5WriterBackend::scan_for_recovery(const std::string& path)
     auto count = [&](const daqdataformats::SourceID& source_id) {
       try {
         auto data_set = file.getDataSet(reader.get_dataset_path(record_id, source_id));
-        scan.calculated_stats.recorded_size += data_set.getStorageSize();
-        scan.calculated_stats.uncompressed_raw_data_size += data_set.getElementCount();
+        // a fragment's header attribute (layout version 8 on) is counted, as the writer does
+        const size_t header_size = data_set.hasAttribute(HDF5FileLayout::s_fragment_header_attribute_name)
+                                     ? sizeof(daqdataformats::FragmentHeader)
+                                     : 0;
+        scan.calculated_stats.recorded_size += data_set.getStorageSize() + header_size;
+        scan.calculated_stats.uncompressed_raw_data_size += data_set.getElementCount() + header_size;
       } catch (std::exception const&) {
         complete = false;
       }
