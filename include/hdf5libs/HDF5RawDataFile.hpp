@@ -83,7 +83,7 @@ rename_without_replacing(const std::string& from, const std::string& to);
  * get_source_id_for_geo_id() still returns the first (lowest) SourceID for a GeoID that the file
  * lists under more than one SourceID, unlike daqdatafilelibs, which gives no single answer for one.
  */
-class [[deprecated("HDF5RawDataFile is deprecated and will be removed: use rawdatafilelibs::open_raw_data_file() / "
+class [[deprecated("HDF5RawDataFile is deprecated and will be removed: use daqdatafilelibs::open_raw_data_file() / "
                    "create_raw_data_file() (RawDataFileReader / RawDataFileWriter)")]] HDF5RawDataFile
 {
 
