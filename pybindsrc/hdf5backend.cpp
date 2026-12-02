@@ -104,7 +104,16 @@ register_hdf5backend(py::module& m)
         return py::bytes(buffer.data.get(), buffer.size);
       },
       py::arg("dataset_path"),
-      "The bytes of a dataset, by path");
+      "The bytes stored in a dataset, by path (from layout version 8 on, only a fragment's payload)")
+    .def(
+      "read_fragment",
+      [](HDF5ReaderBackend& self, const std::string& dataset_path) {
+        auto buffer = self.read_fragment(dataset_path);
+        return py::bytes(buffer.data.get(), buffer.size);
+      },
+      py::arg("dataset_path"),
+      "The bytes of a whole fragment (FragmentHeader, then payload), by dataset path")
+    .def("read_fragment_header", &HDF5ReaderBackend::read_fragment_header, py::arg("dataset_path"));
 
   py::class_<HDF5WriterBackend, daqdatafilelibs::WriterBackend>(m, "HDF5WriterBackend")
     .def("get_file_layout_version", &HDF5WriterBackend::get_file_layout_version);

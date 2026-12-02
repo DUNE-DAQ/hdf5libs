@@ -73,8 +73,12 @@ def test_backend_extras(test_file):
         header_path = backend.get_dataset_path(record.id, record.header_source_id)
         assert header_path.startswith("/TriggerRecord000001.0000/RawData/")
         assert header_path in backend.get_dataset_paths()
-        fragment_bytes = backend.read_dataset(backend.get_dataset_path(record.id, record.source_ids()[0]))
-        assert len(fragment_bytes) == record.fragment(record.source_ids()[0]).get_size()
+        fragment = record.fragment(record.source_ids()[0])
+        fragment_path = backend.get_dataset_path(record.id, record.source_ids()[0])
+        assert len(backend.read_fragment(fragment_path)) == fragment.get_size()
+        # from layout version 8 on, the dataset holds only the payload; the header is an attribute
+        assert len(backend.read_dataset(fragment_path)) == fragment.get_data_size()
+        assert backend.read_fragment_header(fragment_path).size == fragment.get_size()
 
 
 def test_compatibility_names_match_hdf5rawdatafile(test_file):
