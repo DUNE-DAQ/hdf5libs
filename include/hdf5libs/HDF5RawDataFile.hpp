@@ -155,7 +155,7 @@ public:
   typedef std::set<record_id_t, std::less<>> record_id_set;
 
   inline static const std::string s_inprogress_suffix = ".writing";
-  inline static const std::string s_fragment_header_attr_name = "fragment_header";
+  inline static const std::string s_fragment_header_attr_name = "fragment_header"; // NOLINT(cert-err58-cpp)
 
   // Constructor for writing. Throws FileOpenFailed if the in-progress or the final name already
   // exists; an existing file is never appended to, overwritten or replaced.
@@ -467,7 +467,6 @@ public:
 
   daqdataformats::FragmentHeader get_frag_header(const std::string& dataset_name);
   daqdataformats::FragmentHeader get_frag_header(const record_id_t& rid, const daqdataformats::SourceID& source_id);
-
 
   std::unique_ptr<daqdataformats::TriggerRecordHeader> get_trh_ptr(const record_id_t& rid);
   std::unique_ptr<daqdataformats::TriggerRecordHeader> get_trh_ptr(const daqdataformats::trigger_number_t trig_num,

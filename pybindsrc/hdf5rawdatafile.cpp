@@ -253,9 +253,8 @@ register_hdf5rawdatafile(py::module& m)
          py::overload_cast<const std::string&>(&HDF5RawDataFile::get_frag_header),
          "Get FragmentHeader from dataset")
     .def("get_frag_header",
-         py::overload_cast<const HDF5RawDataFile::record_id_t&,
-                           const daqdataformats::SourceID&>
-         (&HDF5RawDataFile::get_frag_header),
+         py::overload_cast<const HDF5RawDataFile::record_id_t&, const daqdataformats::SourceID&>(
+           &HDF5RawDataFile::get_frag_header),
          "Get FragmentHeader from record id and SourceID elements")
 
     .def("get_trh",

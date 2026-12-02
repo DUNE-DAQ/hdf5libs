@@ -378,7 +378,8 @@ struct FileWriteFixture
         for (auto const& path : paths) {
           auto frag_by_path = h5file_ptr->get_frag_ptr(path);
           auto frag_by_sid = h5file_ptr->get_frag_ptr(rid, frag_by_path->get_element_id());
-          BOOST_REQUIRE_EQUAL(h5file_ptr->get_frag_header(rid, frag_by_path->get_element_id()).trigger_number, rid.first);
+          BOOST_REQUIRE_EQUAL(h5file_ptr->get_frag_header(rid, frag_by_path->get_element_id()).trigger_number,
+                              rid.first);
           BOOST_REQUIRE_EQUAL(frag_by_sid->get_size(), frag_by_path->get_size());
           BOOST_REQUIRE(std::memcmp(frag_by_sid->get_storage_location(),
                                     frag_by_path->get_storage_location(),
