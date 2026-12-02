@@ -28,7 +28,7 @@ print_usage(const char* appname)
   std::cout << "The default behavior is to simply print out the changes that need to be made." << std::endl;
   std::cout << "The -R option causes the file to be modifed (Recovered)." << std::endl;
   std::cout
-    << "DEPRECATED: use rawdatafile_recover [--apply] <file> (rawdatafilelibs), which works for any" // NOLINT(runtime/output_format)
+    << "DEPRECATED: use rawdatafile_recover [--apply] <file> (daqdatafilelibs), which works for any" // NOLINT(runtime/output_format)
     << std::endl;
   std::cout
     << "file format, never replaces an existing file, and counts compressed sizes correctly." // NOLINT(runtime/output_format)
