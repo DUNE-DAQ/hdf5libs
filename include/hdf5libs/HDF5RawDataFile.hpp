@@ -127,6 +127,12 @@ ERS_DECLARE_ISSUE(hdf5libs,
                   "Failed to allocate " << bytes << " bytes for dataset " << data_set,
                   ((std::string)data_set)((size_t)bytes))
 
+ERS_DECLARE_ISSUE(hdf5libs,
+                  FragmentSizeMismatch,
+                  "Fragment header of dataset " << data_set << " gives size " << header_size
+                                                << " but header and payload are " << stored_size << " bytes",
+                  ((std::string)data_set)((size_t)header_size)((size_t)stored_size))
+
 namespace hdf5libs {
 
 // Renames a file atomically without ever replacing an existing file at the new name, even one that
@@ -541,7 +547,7 @@ private:
                                                             const char*,
                                                             size_t,
                                                             unsigned compression_level,
-                                                            std::string header_name = "",
+                                                            const std::string& header_name = "",
                                                             const char* header_ptr = nullptr,
                                                             size_t header_size_bytes = 0);
 
