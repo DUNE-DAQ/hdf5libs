@@ -95,6 +95,8 @@ public:
   typedef std::set<record_id_t, std::less<>> record_id_set;
 
   inline static const std::string s_inprogress_suffix = ".writing";
+  inline static const std::string s_fragment_header_attr_name = // NOLINT(cert-err58-cpp)
+    HDF5FileLayout::s_fragment_header_attribute_name;
 
   // Constructor for writing. Throws FileOpenFailed if the in-progress or the final name already
   // exists; an existing file is never appended to, overwritten or replaced.
@@ -368,6 +370,9 @@ public:
   }
 #endif
 
+  // Throws InvalidHDF5Dataset if the dataset is invalid.
+  HighFive::DataSet get_valid_dataset(const std::string& dataset_path);
+
   std::unique_ptr<char[]> get_dataset_raw_data(const std::string& dataset_path);
 
   std::unique_ptr<daqdataformats::Fragment> get_frag_ptr(const std::string& dataset_name);
@@ -399,6 +404,9 @@ public:
   std::unique_ptr<daqdataformats::Fragment> get_frag_ptr(const uint64_t rec_num, // NOLINT(build/unsigned)
                                                          const daqdataformats::sequence_number_t seq_num,
                                                          const uint64_t geo_id); // NOLINT(build/unsigned)
+
+  daqdataformats::FragmentHeader get_frag_header(const std::string& dataset_name);
+  daqdataformats::FragmentHeader get_frag_header(const record_id_t& rid, const daqdataformats::SourceID& source_id);
 
   std::unique_ptr<daqdataformats::TriggerRecordHeader> get_trh_ptr(const record_id_t& rid);
   std::unique_ptr<daqdataformats::TriggerRecordHeader> get_trh_ptr(const daqdataformats::trigger_number_t trig_num,

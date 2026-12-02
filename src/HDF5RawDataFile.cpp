@@ -770,11 +770,29 @@ HDF5RawDataFile::get_dataset_raw_data(const std::string& dataset_path)
   return membuffer;
 }
 
+HighFive::DataSet
+HDF5RawDataFile::get_valid_dataset(const std::string& dataset_path)
+{
+  return get_reader_backend().get_valid_dataset(dataset_path);
+}
+
+daqdataformats::FragmentHeader
+HDF5RawDataFile::get_frag_header(const std::string& dataset_name)
+{
+  return get_reader_backend().read_fragment_header(dataset_name);
+}
+
+daqdataformats::FragmentHeader
+HDF5RawDataFile::get_frag_header(const record_id_t& rid, const daqdataformats::SourceID& source_id)
+{
+  return get_frag_header(get_reader_backend().get_dataset_path(to_record_id(rid), source_id));
+}
+
 std::unique_ptr<daqdataformats::Fragment>
 HDF5RawDataFile::get_frag_ptr(const std::string& dataset_name)
 {
   // the backend's buffers come from malloc, so the Fragment can take one over (it frees with free())
-  auto buffer = get_reader_backend().read_dataset(dataset_name);
+  auto buffer = get_reader_backend().read_fragment(dataset_name);
   return std::make_unique<daqdataformats::Fragment>(buffer.data.release(),
                                                     daqdataformats::Fragment::BufferAdoptionMode::kTakeOverBuffer);
 }

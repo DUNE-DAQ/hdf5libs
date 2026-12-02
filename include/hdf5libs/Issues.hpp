@@ -87,6 +87,17 @@ ERS_DECLARE_ISSUE(hdf5libs, InvalidHDF5Attribute, "Attribute " << name << " not 
 ERS_DECLARE_ISSUE(hdf5libs, HDF5AttributeExists, "Attribute " << name << " already exists.", ((std::string)name))
 
 ERS_DECLARE_ISSUE(hdf5libs,
+                  MemoryAllocationFailed,
+                  "Failed to allocate " << bytes << " bytes for dataset " << data_set,
+                  ((std::string)data_set)((size_t)bytes))
+
+ERS_DECLARE_ISSUE(hdf5libs,
+                  FragmentSizeMismatch,
+                  "Fragment header of dataset " << data_set << " gives size " << header_size
+                                                << " but header and payload are " << stored_size << " bytes",
+                  ((std::string)data_set)((size_t)header_size)((size_t)stored_size))
+
+ERS_DECLARE_ISSUE(hdf5libs,
                   InvalidFragmentTypeString,
                   "Fragment type name \"" << name << "\" does not map to a valid type.",
                   ((std::string)name))
