@@ -10,6 +10,8 @@
 #include "hdf5libs/HDF5SourceIDHandler.hpp"
 
 #include "hdf5libs/Issues.hpp"
+
+#include "daqdatafilelibs/SourceIDGeoIDMapUtils.hpp"
 #include "logging/Logging.hpp"
 
 #include <highfive/H5DataSet.hpp>
@@ -119,10 +121,10 @@ collect_dataset_paths(const HighFive::Group& group, const std::string& group_pat
 }
 
 HDF5FileLayoutParameters
-default_file_layout_parameters(rawdatafilelibs::RecordType record_type)
+default_file_layout_parameters(daqdatafilelibs::RecordType record_type)
 {
   HDF5FileLayoutParameters params;
-  if (record_type == rawdatafilelibs::RecordType::kTimeSlice) {
+  if (record_type == daqdatafilelibs::RecordType::kTimeSlice) {
     params.record_name_prefix = "TimeSlice";
     params.digits_for_sequence_number = 0;
     params.record_header_dataset_name = "TimeSliceHeader";
@@ -185,15 +187,15 @@ HDF5ReaderBackend::get_file_layout() const
   return *m_file_layout;
 }
 
-rawdatafilelibs::FileMetadata
+daqdatafilelibs::FileMetadata
 HDF5ReaderBackend::read_metadata()
 {
   check_open();
-  rawdatafilelibs::FileMetadata metadata;
+  daqdatafilelibs::FileMetadata metadata;
   metadata.run_number = read_attribute_or<daqdataformats::run_number_t>(*m_file, "run_number", 0);
   metadata.file_index = read_attribute_or<size_t>(*m_file, "file_index", 0);
   metadata.application_name = read_attribute_or<std::string>(*m_file, "application_name", "");
-  metadata.record_type = rawdatafilelibs::string_to_record_type(m_record_type_name);
+  metadata.record_type = daqdatafilelibs::string_to_record_type(m_record_type_name);
   metadata.creation_timestamp_ms = read_timestamp_attribute(*m_file, "creation_timestamp");
   metadata.closing_timestamp_ms = read_timestamp_attribute(*m_file, "closing_timestamp");
   metadata.recovery_timestamp_ms = read_timestamp_attribute(*m_file, "file_recovery_timestamp");
@@ -215,7 +217,7 @@ HDF5ReaderBackend::read_geo_id_map()
   check_open();
   HDF5SourceIDHandler::source_id_geo_id_map_t encoded_map;
   HDF5SourceIDHandler(m_file_layout->get_version()).fetch_file_level_geo_id_info(*m_file, encoded_map);
-  return daqdataformats::SourceIDGeoIDMap::from_encoded(encoded_map);
+  return daqdatafilelibs::geo_id_map_from_encoded(encoded_map);
 }
 
 std::set<daqdataformats::RecordID>
@@ -288,7 +290,7 @@ HDF5ReaderBackend::load_record(const RecordID& record_id)
       fragment_types[source_id].insert(fragment_type);
     }
   }
-  std::map<SourceID, daqdataformats::FragmentInfo> fragment_info;
+  std::map<SourceID, daqdatafilelibs::FragmentInfo> fragment_info;
   for (auto const& [source_id, types] : fragment_types) {
     fragment_info[source_id].fragment_type = *types.begin();
     if (types.size() == 1) {
@@ -322,7 +324,7 @@ HDF5ReaderBackend::load_record(const RecordID& record_id)
     }
   }
 
-  contents.index = daqdataformats::RecordIndex(record_id, header_source_id);
+  contents.index = daqdatafilelibs::RecordIndex(record_id, header_source_id);
   for (auto const& [source_id, path] : contents.dataset_paths) {
     if (source_id != header_source_id) {
       contents.index.add_fragment(source_id, fragment_info[source_id]);
@@ -342,7 +344,7 @@ HDF5ReaderBackend::scan_legacy_record(const RecordID& record_id, const HighFive:
 
   RecordContents contents;
   const SourceID header_source_id; // unknown in these files
-  contents.index = daqdataformats::RecordIndex(record_id, header_source_id);
+  contents.index = daqdatafilelibs::RecordIndex(record_id, header_source_id);
   for (auto const& path : paths) {
     if (path.find(m_file_layout->get_record_header_dataset_name()) != std::string::npos) {
       contents.dataset_paths[header_source_id] = path;
@@ -351,7 +353,7 @@ HDF5ReaderBackend::scan_legacy_record(const RecordID& record_id, const HighFive:
     try {
       SourceID source_id = m_file_layout->get_source_id_from_path_elements(split_path(path));
       contents.dataset_paths[source_id] = path;
-      contents.index.add_fragment(source_id, daqdataformats::FragmentInfo{});
+      contents.index.add_fragment(source_id, daqdatafilelibs::FragmentInfo{});
     } catch (std::exception const&) {
       TLOG_DEBUG(7) << "Ignoring dataset " << path << ", whose SourceID can't be worked out from its path";
     }
@@ -359,7 +361,7 @@ HDF5ReaderBackend::scan_legacy_record(const RecordID& record_id, const HighFive:
   return contents;
 }
 
-daqdataformats::RecordIndex
+daqdatafilelibs::RecordIndex
 HDF5ReaderBackend::read_record_index(const RecordID& record_id)
 {
   return load_record(record_id).index;
@@ -387,7 +389,7 @@ HDF5ReaderBackend::get_dataset_paths(const std::string& group_path)
   return collect_dataset_paths(m_file->getGroup(top), top);
 }
 
-rawdatafilelibs::Blob
+daqdatafilelibs::Blob
 HDF5ReaderBackend::read_dataset(const std::string& dataset_path)
 {
   check_open();
@@ -395,12 +397,12 @@ HDF5ReaderBackend::read_dataset(const std::string& dataset_path)
   if (!data_set.isValid()) {
     throw InvalidHDF5Dataset(ERS_HERE, dataset_path, m_file->getName());
   }
-  auto buffer = rawdatafilelibs::allocate_blob(data_set.getSpace().getElementCount());
+  auto buffer = daqdatafilelibs::allocate_blob(data_set.getSpace().getElementCount());
   data_set.read(buffer.data.get());
   return buffer;
 }
 
-rawdatafilelibs::Blob
+daqdatafilelibs::Blob
 HDF5ReaderBackend::read_blob(const RecordID& record_id, const SourceID& source_id)
 {
   return read_dataset(get_dataset_path(record_id, source_id));
@@ -444,12 +446,12 @@ HDF5WriterBackend::get_file_layout() const
 
 void
 HDF5WriterBackend::open(const std::string& path,
-                        const rawdatafilelibs::FileMetadata& metadata,
+                        const daqdatafilelibs::FileMetadata& metadata,
                         const daqdataformats::SourceIDGeoIDMap& geo_id_map)
 {
   m_path = path;
   auto params = m_options.file_layout_parameters.value_or(default_file_layout_parameters(metadata.record_type));
-  const std::string record_type_name = rawdatafilelibs::record_type_to_string(metadata.record_type);
+  const std::string record_type_name = daqdatafilelibs::record_type_to_string(metadata.record_type);
   if (params.record_name_prefix != record_type_name) {
     throw LayoutDoesNotMatchRecordType(ERS_HERE, params.record_name_prefix, record_type_name, path);
   }
@@ -469,7 +471,7 @@ HDF5WriterBackend::open(const std::string& path,
   // the layout may have corrected the parameters, so store its version of them
   write_attribute_if_absent(*m_file, "filelayout_params", m_file_layout->get_file_layout_params().to_json().dump());
   write_attribute_if_absent(*m_file, "filelayout_version", m_file_layout->get_version());
-  HDF5SourceIDHandler::store_file_level_geo_id_info(*m_file, geo_id_map.to_encoded());
+  HDF5SourceIDHandler::store_file_level_geo_id_info(*m_file, daqdatafilelibs::geo_id_map_to_encoded(geo_id_map));
   write_attribute_if_absent(*m_file, "record_type", params.record_name_prefix);
   write_attribute_if_absent(*m_file, "compression_level", m_compression_level);
 
@@ -540,9 +542,9 @@ HDF5WriterBackend::write_dataset(const std::vector<std::string>& path_elements, 
 }
 
 void
-HDF5WriterBackend::write_record(const daqdataformats::RecordIndex& index,
-                                const rawdatafilelibs::BlobView& header,
-                                const std::vector<rawdatafilelibs::BlobView>& fragments)
+HDF5WriterBackend::write_record(const daqdatafilelibs::RecordIndex& index,
+                                const daqdatafilelibs::BlobView& header,
+                                const std::vector<daqdatafilelibs::BlobView>& fragments)
 {
   auto const& layout = get_file_layout();
   auto const& record_id = index.get_record_id();
@@ -555,7 +557,7 @@ HDF5WriterBackend::write_record(const daqdataformats::RecordIndex& index,
   HDF5SourceIDHandler::store_record_header_source_id(record_group, header.source_id);
 
   for (auto const& fragment : fragments) {
-    auto info = index.get_fragment_info(fragment.source_id).value_or(daqdataformats::FragmentInfo{});
+    auto info = index.get_fragment_info(fragment.source_id).value_or(daqdatafilelibs::FragmentInfo{});
     auto [path, group] =
       write_dataset(layout.get_fragment_path_elements(record_id, fragment.source_id, info.fragment_type),
                     fragment.data,
@@ -565,8 +567,14 @@ HDF5WriterBackend::write_record(const daqdataformats::RecordIndex& index,
 
   // the record-level maps that readers use as the record's index
   HDF5SourceIDHandler::store_record_level_path_info(record_group, path_map);
-  HDF5SourceIDHandler::store_record_level_fragment_type_map(record_group, index.get_source_ids_by_fragment_type());
-  HDF5SourceIDHandler::store_record_level_subdetector_map(record_group, index.get_source_ids_by_subdetector());
+  HDF5SourceIDHandler::fragment_type_source_id_map_t by_fragment_type;
+  HDF5SourceIDHandler::subdetector_source_id_map_t by_subdetector;
+  for (auto const& [source_id, info] : index.get_fragments()) {
+    by_fragment_type[info.fragment_type].insert(source_id);
+    by_subdetector[info.subdetector].insert(source_id);
+  }
+  HDF5SourceIDHandler::store_record_level_fragment_type_map(record_group, by_fragment_type);
+  HDF5SourceIDHandler::store_record_level_subdetector_map(record_group, by_subdetector);
 }
 
 void
@@ -585,7 +593,7 @@ HDF5WriterBackend::discard_record(const daqdataformats::RecordID& record_id)
 }
 
 void
-HDF5WriterBackend::close(const rawdatafilelibs::FileMetadata& final_metadata)
+HDF5WriterBackend::close(const daqdatafilelibs::FileMetadata& final_metadata)
 {
   if (m_file == nullptr) {
     return;
@@ -598,13 +606,13 @@ HDF5WriterBackend::close(const rawdatafilelibs::FileMetadata& final_metadata)
   file->flush();
 }
 
-rawdatafilelibs::RecoveryScan
+daqdatafilelibs::RecoveryScan
 HDF5WriterBackend::scan_for_recovery(const std::string& path)
 {
   HDF5ReaderBackend reader;
   reader.open(path);
 
-  rawdatafilelibs::RecoveryScan scan;
+  daqdatafilelibs::RecoveryScan scan;
   scan.stored = reader.read_metadata();
   auto& file = reader.get_file();
   scan.has_closing_timestamp = file.hasAttribute("closing_timestamp");
@@ -652,8 +660,8 @@ HDF5WriterBackend::scan_for_recovery(const std::string& path)
 
 void
 HDF5WriterBackend::store_recovery_metadata(const std::string& path,
-                                           const rawdatafilelibs::RecoveryScan& scan,
-                                           const rawdatafilelibs::FileMetadata& final_metadata)
+                                           const daqdatafilelibs::RecoveryScan& scan,
+                                           const daqdatafilelibs::FileMetadata& final_metadata)
 {
   HDF5ReaderBackend reader(true); // read-write
   reader.open(path);
