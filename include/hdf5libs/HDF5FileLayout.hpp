@@ -69,16 +69,21 @@ namespace hdf5libs {
 class HDF5FileLayout
 {
 public:
-  // The version written. Files at or below s_last_legacy_version store no per-record index, so
-  // their records are found by scanning dataset paths (read-only support).
-  static constexpr uint32_t s_current_version = 7;     // NOLINT(build/unsigned)
-  static constexpr uint32_t s_last_legacy_version = 2; // NOLINT(build/unsigned)
+  // The version written. From version 8 on, a fragment's dataset holds only its payload and its
+  // FragmentHeader is the dataset's "fragment_header" attribute. Files at or below
+  // s_last_legacy_version store no per-record index, so their records are found by scanning
+  // dataset paths (read-only support).
+  static constexpr uint32_t s_file_layout_version = 8;       // NOLINT(build/unsigned)
+  static constexpr uint32_t s_minimum_supported_version = 4; // NOLINT(build/unsigned)
+  static constexpr uint32_t s_last_legacy_version = 2;       // NOLINT(build/unsigned)
+  static constexpr uint32_t s_first_header_attribute_version = 8; // NOLINT(build/unsigned)
+  static constexpr const char* s_fragment_header_attribute_name = "fragment_header";
 
   /**
    * @brief Constructor from json conf, used in DataWriterModule. Version always most recent.
    */
   explicit HDF5FileLayout(HDF5FileLayoutParameters conf,
-                          uint32_t version = s_current_version); // NOLINT(build/unsigned)
+                          uint32_t version = s_file_layout_version); // NOLINT(build/unsigned)
 
   uint32_t get_version() const noexcept // NOLINT(build/unsigned)
   {

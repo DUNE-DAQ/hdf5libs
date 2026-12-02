@@ -241,6 +241,14 @@ struct FileWriteFixture
     auto all_frag_paths = h5file_ptr->get_all_fragment_dataset_paths();
     BOOST_REQUIRE_EQUAL(timeslice_count * components_per_record, all_frag_paths.size());
 
+    for (const std::string& frag_path : all_frag_paths) {
+      HighFive::DataSet frag_dset = h5file_ptr->get_valid_dataset(frag_path);
+      auto header_bytes =
+        h5file_ptr->get_attribute<std::vector<char>>(frag_dset, HDF5RawDataFile::s_fragment_header_attr_name);
+      BOOST_REQUIRE_EQUAL(header_bytes.size(), sizeof(dunedaq::daqdataformats::FragmentHeader));
+      BOOST_REQUIRE_EQUAL(frag_dset.getSpace().getElementCount(), fragment_size);
+    }
+
     // test access by name
     std::unique_ptr<dunedaq::daqdataformats::TimeSliceHeader> trs_ptr;
     trs_ptr = h5file_ptr->get_tsh_ptr(all_tsh_paths.at(2));
@@ -370,6 +378,11 @@ struct FileWriteFixture
         for (auto const& path : paths) {
           auto frag_by_path = h5file_ptr->get_frag_ptr(path);
           auto frag_by_sid = h5file_ptr->get_frag_ptr(rid, frag_by_path->get_element_id());
+          auto const header_by_sid = h5file_ptr->get_frag_header(rid, frag_by_path->get_element_id());
+          auto const header_by_path = h5file_ptr->get_frag_header(path);
+          BOOST_REQUIRE_EQUAL(header_by_sid.trigger_number, rid.first);
+          BOOST_REQUIRE(std::memcmp(&header_by_sid, frag_by_path->get_storage_location(), sizeof(header_by_sid)) == 0);
+          BOOST_REQUIRE(std::memcmp(&header_by_path, &header_by_sid, sizeof(header_by_sid)) == 0);
           BOOST_REQUIRE_EQUAL(frag_by_sid->get_size(), frag_by_path->get_size());
           BOOST_REQUIRE(std::memcmp(frag_by_sid->get_storage_location(),
                                     frag_by_path->get_storage_location(),

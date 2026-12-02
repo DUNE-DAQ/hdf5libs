@@ -225,7 +225,7 @@ BOOST_AUTO_TEST_CASE(RoundTripThroughPlugin)
   BOOST_REQUIRE_EQUAL(metadata.offline_data_stream, expected.offline_data_stream);
   BOOST_REQUIRE(metadata.run_is_for_test_purposes);
   BOOST_REQUIRE_EQUAL(metadata.compression_level, 0);
-  BOOST_REQUIRE_EQUAL(metadata.layout_version, HDF5FileLayout::s_current_version);
+  BOOST_REQUIRE_EQUAL(metadata.layout_version, HDF5FileLayout::s_file_layout_version);
   BOOST_REQUIRE(metadata.stats == written_stats);
 
   BOOST_REQUIRE(reader->get_geo_id_map() == geo_id_map);

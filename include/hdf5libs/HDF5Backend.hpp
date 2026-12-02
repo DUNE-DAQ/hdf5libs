@@ -22,12 +22,14 @@
 
 #include "daqdatafilelibs/Backend.hpp"
 #include "daqdatafilelibs/FileMetadata.hpp"
-
-#include "daqdataformats/RecordID.hpp"
 #include "daqdatafilelibs/RecordIndex.hpp"
+
+#include "daqdataformats/FragmentHeader.hpp"
+#include "daqdataformats/RecordID.hpp"
 #include "daqdataformats/SourceID.hpp"
 #include "daqdataformats/SourceIDGeoIDMap.hpp"
 
+#include <highfive/H5DataSet.hpp>
 #include <highfive/H5File.hpp>
 #include <highfive/H5Group.hpp>
 
@@ -93,8 +95,20 @@ public:
   // All dataset paths below a group (default: the whole file)
   std::vector<std::string> get_dataset_paths(const std::string& group_path = "");
 
-  // The bytes of any dataset, by path; throws InvalidHDF5Dataset
+  // Throws InvalidHDF5Dataset if there is no valid dataset at the path
+  HighFive::DataSet get_valid_dataset(const std::string& dataset_path);
+
+  // The bytes stored in any dataset, by path; throws InvalidHDF5Dataset. From layout version 8 on,
+  // a fragment's dataset holds only its payload: use read_fragment() for the whole fragment.
   daqdatafilelibs::Blob read_dataset(const std::string& dataset_path);
+
+  // A whole fragment (FragmentHeader, then payload), from layout version 8 on reassembled from the
+  // dataset's "fragment_header" attribute and its payload. Throws InvalidHDF5Dataset,
+  // InvalidHDF5Attribute, or FragmentSizeMismatch if the header's size disagrees with what is stored.
+  daqdatafilelibs::Blob read_fragment(const std::string& dataset_path);
+
+  // A fragment's FragmentHeader, without reading its payload
+  daqdataformats::FragmentHeader read_fragment_header(const std::string& dataset_path);
 
   HDF5ReaderBackend(const HDF5ReaderBackend&) = delete;
   HDF5ReaderBackend& operator=(const HDF5ReaderBackend&) = delete;
@@ -178,10 +192,12 @@ public:
   HDF5WriterBackend& operator=(HDF5WriterBackend&&) = delete;
 
 private:
-  // Writes one dataset, creating its groups as needed; returns the dataset path and the top-level (record) group
+  // Writes one dataset, creating its groups as needed, and optionally a FragmentHeader as its
+  // "fragment_header" attribute; returns the dataset path and the top-level (record) group
   std::pair<std::string, HighFive::Group> write_dataset(const std::vector<std::string>& path_elements,
                                                         const void* data,
-                                                        size_t size);
+                                                        size_t size,
+                                                        const daqdataformats::FragmentHeader* fragment_header = nullptr);
 
   HDF5WriterOptions m_options;
   std::string m_path;
