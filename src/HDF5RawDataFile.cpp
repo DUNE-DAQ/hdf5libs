@@ -364,7 +364,7 @@ HDF5RawDataFile::do_write(std::vector<std::string> const& group_and_dataset_path
                           const char* raw_data_ptr,
                           size_t raw_data_size_bytes,
                           unsigned compression_level,
-                          std::string header_name,
+                          const std::string& header_name,
                           const char* header_ptr,
                           size_t header_size_bytes)
 {
@@ -1220,6 +1220,8 @@ HDF5RawDataFile::get_frag_ptr(const std::string& dataset_name)
   daqdataformats::FragmentHeader const header = get_frag_header(dataset_name);
   size_t const header_size = sizeof(header);
   size_t const data_size = data_set.getSpace().getElementCount();
+  if (header.size != header_size + data_size)
+    throw FragmentSizeMismatch(ERS_HERE, dataset_name, header.size, header_size + data_size);
 
   malloc_buffer_t buf(static_cast<char*>(std::malloc(header_size + data_size))); // NOLINT(cppcoreguidelines-no-malloc)
   if (buf == nullptr)
