@@ -1002,4 +1002,67 @@ BOOST_AUTO_TEST_CASE(FacadeGetValidDatasetWhileWriting)
   std::filesystem::remove_all(dir);
 }
 
+namespace {
+// true if the exception is the named hdf5libs Issue
+bool
+is_issue(const ers::Issue& issue, const std::string& class_name)
+{
+  return std::string(issue.get_class_name()) == "hdf5libs::" + class_name;
+}
+} // namespace ""
+
+// R4: data shorter than a FragmentHeader is reported as such, by the writer and by the pre-v8 reader
+BOOST_AUTO_TEST_CASE(ShortFragmentIsReportedAsTooShort)
+{
+  const auto dir = make_test_dir("ShortFragmentIsReportedAsTooShort");
+  const std::string file_name = dir + "/short.hdf5";
+  {
+    HDF5WriterBackend backend;
+    backend.open(file_name, make_metadata(), make_geo_id_map());
+    auto record = make_trigger_record(1);
+    auto const& header = record.get_header_ref();
+    daqdatafilelibs::RecordIndex index(RecordID{ 1 }, header_source_id);
+    index.add_fragment(test_fragments[0].source_id,
+                       daqdatafilelibs::FragmentInfo{ test_fragments[0].fragment_type, test_fragments[0].subdetector });
+    const std::vector<char> too_short(10, 'x');
+    BOOST_REQUIRE_EXCEPTION(
+      backend.write_record(
+        index,
+        daqdatafilelibs::BlobView{ header_source_id, header.get_storage_location(), header.get_total_size_bytes() },
+        { daqdatafilelibs::BlobView{ test_fragments[0].source_id, too_short.data(), too_short.size() } }),
+      ers::Issue,
+      [](const ers::Issue& issue) { return is_issue(issue, "FragmentTooShort"); });
+    backend.discard_record(RecordID{ 1 });
+    backend.close(make_metadata());
+  }
+
+  const std::string v7_name = dir + "/v7.hdf5";
+  {
+    auto writer = daqdatafilelibs::create_raw_data_file(v7_name, make_metadata(), make_geo_id_map());
+    writer->write(make_trigger_record(1));
+    writer->close();
+  }
+  convert_to_layout_version_7(v7_name);
+  std::string path;
+  {
+    HDF5ReaderBackend reader(true);
+    reader.open(v7_name);
+    path = reader.get_dataset_path(RecordID{ 1 }, test_fragments[0].source_id);
+    const auto slash = path.rfind('/');
+    auto group = reader.get_file().getGroup(path.substr(0, slash));
+    group.unlink(path.substr(slash + 1));
+    const std::vector<char> too_short(10, 'x');
+    group.createDataSet<char>(path.substr(slash + 1), HighFive::DataSpace({ too_short.size(), 1 }))
+      .write_raw(too_short.data());
+    reader.close();
+  }
+  HDF5ReaderBackend reader;
+  reader.open(v7_name);
+  BOOST_REQUIRE_EXCEPTION(reader.read_fragment_header(path), ers::Issue, [](const ers::Issue& issue) {
+    return is_issue(issue, "FragmentTooShort");
+  });
+  reader.close();
+  std::filesystem::remove_all(dir);
+}
+
 BOOST_AUTO_TEST_SUITE_END()
