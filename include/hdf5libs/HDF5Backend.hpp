@@ -53,6 +53,10 @@ default_file_layout_parameters(daqdatafilelibs::RecordType record_type);
 std::vector<std::string>
 collect_dataset_paths(const HighFive::Group& group, const std::string& group_path);
 
+// The dataset at a path in an open file; throws InvalidHDF5Dataset if it isn't valid
+HighFive::DataSet
+get_valid_dataset(const HighFive::File& file, const std::string& dataset_path);
+
 /**
  * @brief Reads DUNE DAQ HDF5 files of any layout version.
  *
@@ -76,7 +80,7 @@ public:
   std::set<RecordID> read_record_ids() override;
   daqdatafilelibs::RecordIndex read_record_index(const RecordID& record_id) override;
   daqdatafilelibs::Blob read_blob(const RecordID& record_id, const SourceID& source_id) override;
-  // Reads only the header: the dataset's attribute from layout version 8 on, its first bytes before
+  // Reads only the header: the dataset's attribute from layout version 8 on, its first bytes before that.
   daqdataformats::FragmentHeader read_fragment_header(const RecordID& record_id, const SourceID& source_id) override;
   void close() override;
 
@@ -125,6 +129,8 @@ private:
   };
 
   const RecordContents& load_record(const RecordID& record_id);
+  daqdataformats::FragmentHeader read_fragment_header(const HighFive::DataSet& data_set,
+                                                      const std::string& dataset_path);
   RecordContents scan_legacy_record(const RecordID& record_id, const HighFive::Group& record_group);
   void check_open() const;
 
