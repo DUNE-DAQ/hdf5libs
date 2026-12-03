@@ -113,7 +113,8 @@ public:
   // InvalidHDF5Attribute, or FragmentSizeMismatch if the header's size disagrees with what is stored.
   daqdatafilelibs::Blob read_fragment(const std::string& dataset_path);
 
-  // A fragment's FragmentHeader, without reading its payload
+  // A fragment's FragmentHeader, without reading its payload. Throws as read_fragment() does, and
+  // FragmentTooShort or FragmentSizeMismatch before version 8 if the dataset can't hold the fragment it names
   daqdataformats::FragmentHeader read_fragment_header(const std::string& dataset_path);
 
   HDF5ReaderBackend(const HDF5ReaderBackend&) = delete;

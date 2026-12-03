@@ -157,18 +157,24 @@ HDF5ReaderBackend::open(const std::string& path)
     std::make_unique<HighFive::File>(path, m_allow_writing ? HighFive::File::ReadWrite : HighFive::File::ReadOnly);
   m_warned_duplicate_source_ids = false;
 
+  // A newer layout than this release writes is refused, whatever else the file stores
+  uint32_t version = 0; // NOLINT(build/unsigned)
+  if (m_file->hasAttribute("filelayout_version")) {
+    m_file->getAttribute("filelayout_version").read(version);
+    if (version > HDF5FileLayout::s_file_layout_version) {
+      m_file.reset(); // not left open
+      throw IncompatibleFileLayoutVersion(ERS_HERE, version, 0, HDF5FileLayout::s_file_layout_version);
+    }
+  }
+
   // Files written before the layout was stored get the version 0 layout
   HDF5FileLayoutParameters params;
-  uint32_t version = 0; // NOLINT(build/unsigned)
   if (m_file->hasAttribute("filelayout_params") && m_file->hasAttribute("filelayout_version")) {
     std::string params_string;
     m_file->getAttribute("filelayout_params").read(params_string);
     params = HDF5FileLayoutParameters(nlohmann::json::parse(params_string));
-    m_file->getAttribute("filelayout_version").read(version);
-    if (version > HDF5FileLayout::s_file_layout_version) {
-      throw IncompatibleFileLayoutVersion(ERS_HERE, version, 0, HDF5FileLayout::s_file_layout_version);
-    }
   } else {
+    version = 0;
     ers::info(MissingFileLayout(ERS_HERE, version));
   }
   m_file_layout = std::make_unique<HDF5FileLayout>(params, version);
@@ -430,12 +436,16 @@ HDF5ReaderBackend::read_fragment_header(const HighFive::DataSet& data_set, const
 {
   daqdataformats::FragmentHeader header;
   constexpr size_t header_size = sizeof(daqdataformats::FragmentHeader);
+  const size_t stored_size = data_set.getSpace().getElementCount();
 
   if (get_file_layout_version() < HDF5FileLayout::s_first_header_attribute_version) {
-    if (data_set.getSpace().getElementCount() < header_size) {
-      throw FragmentTooShort(ERS_HERE, dataset_path, data_set.getSpace().getElementCount(), header_size);
+    if (stored_size < header_size) {
+      throw FragmentTooShort(ERS_HERE, dataset_path, stored_size, header_size);
     }
     data_set.select({ 0, 0 }, { header_size, 1 }).read(reinterpret_cast<char*>(&header)); // NOLINT
+    if (header.size > stored_size) {
+      throw FragmentSizeMismatch(ERS_HERE, dataset_path, header.size, stored_size);
+    }
     return header;
   }
 
@@ -449,6 +459,9 @@ HDF5ReaderBackend::read_fragment_header(const HighFive::DataSet& data_set, const
     throw InvalidHDF5Attribute(ERS_HERE, attribute_name);
   }
   std::memcpy(&header, header_bytes.data(), header_size);
+  if (header.size != header_size + stored_size) {
+    throw FragmentSizeMismatch(ERS_HERE, dataset_path, header.size, header_size + stored_size);
+  }
   return header;
 }
 
@@ -460,12 +473,9 @@ HDF5ReaderBackend::read_fragment(const std::string& dataset_path)
   }
 
   HighFive::DataSet data_set = get_valid_dataset(dataset_path);
-  const daqdataformats::FragmentHeader header = read_fragment_header(data_set, dataset_path);
+  const daqdataformats::FragmentHeader header = read_fragment_header(data_set, dataset_path); // checks the size
   constexpr size_t header_size = sizeof(daqdataformats::FragmentHeader);
   const size_t payload_size = data_set.getSpace().getElementCount();
-  if (header.size != header_size + payload_size) {
-    throw FragmentSizeMismatch(ERS_HERE, dataset_path, header.size, header_size + payload_size);
-  }
 
   auto buffer = daqdatafilelibs::allocate_blob(header_size + payload_size);
   std::memcpy(buffer.data.get(), &header, header_size);
