@@ -965,4 +965,21 @@ BOOST_AUTO_TEST_CASE(RefusesNewerLayoutVersion)
   std::filesystem::remove_all(dir);
 }
 
+// R2: the facade's get_frag_header() refuses the record header's SourceID, which is not a fragment
+BOOST_AUTO_TEST_CASE(FacadeFragHeaderRefusesRecordHeader)
+{
+  const auto dir = make_test_dir("FacadeFragHeaderRefusesRecordHeader");
+  const std::string file_name = dir + "/header.hdf5";
+  {
+    auto writer = daqdatafilelibs::create_raw_data_file(file_name, make_metadata(), make_geo_id_map());
+    writer->write(make_trigger_record(1));
+    writer->close();
+  }
+  HDF5RawDataFile file(file_name);
+  const auto rid = std::make_pair<uint64_t, daqdataformats::sequence_number_t>(1, 0); // NOLINT(build/unsigned)
+  BOOST_REQUIRE_THROW(file.get_frag_header(rid, header_source_id), SourceIDNotFound);
+  file.close();
+  std::filesystem::remove_all(dir);
+}
+
 BOOST_AUTO_TEST_SUITE_END()
