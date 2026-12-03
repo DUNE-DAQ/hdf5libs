@@ -155,6 +155,9 @@ HDF5ReaderBackend::open(const std::string& path)
     m_file->getAttribute("filelayout_params").read(params_string);
     params = HDF5FileLayoutParameters(nlohmann::json::parse(params_string));
     m_file->getAttribute("filelayout_version").read(version);
+    if (version > HDF5FileLayout::s_file_layout_version) {
+      throw IncompatibleFileLayoutVersion(ERS_HERE, version, 0, HDF5FileLayout::s_file_layout_version);
+    }
   } else {
     ers::info(MissingFileLayout(ERS_HERE, version));
   }
