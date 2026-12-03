@@ -777,11 +777,7 @@ HighFive::DataSet
 HDF5RawDataFile::get_valid_dataset(const std::string& dataset_path)
 {
   // also on a file being written, as get_dataset_paths() and the attribute calls
-  HighFive::DataSet data_set = get_h5_file().getGroup("/").getDataSet(dataset_path);
-  if (!data_set.isValid()) {
-    throw InvalidHDF5Dataset(ERS_HERE, dataset_path, get_file_name());
-  }
-  return data_set;
+  return hdf5libs::get_valid_dataset(get_h5_file(), dataset_path);
 }
 
 daqdataformats::FragmentHeader
@@ -793,10 +789,7 @@ HDF5RawDataFile::get_frag_header(const std::string& dataset_name)
 daqdataformats::FragmentHeader
 HDF5RawDataFile::get_frag_header(const record_id_t& rid, const daqdataformats::SourceID& source_id)
 {
-  // only a fragment has a FragmentHeader: the record header's SourceID is refused too
-  if (!get_index(rid).contains_fragment(source_id)) {
-    throw SourceIDNotFound(ERS_HERE, source_id.to_string(), rid.first, rid.second);
-  }
+  throw_if_record_id_not_found(rid);
   return get_reader_backend().read_fragment_header(to_record_id(rid), source_id);
 }
 
