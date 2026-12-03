@@ -790,8 +790,11 @@ HDF5RawDataFile::get_frag_header(const std::string& dataset_name)
 daqdataformats::FragmentHeader
 HDF5RawDataFile::get_frag_header(const record_id_t& rid, const daqdataformats::SourceID& source_id)
 {
-  throw_if_record_id_not_found(rid);
-  return get_frag_header(get_reader_backend().get_dataset_path(to_record_id(rid), source_id));
+  // only a fragment has a FragmentHeader: the record header's SourceID is refused too
+  if (!get_index(rid).contains_fragment(source_id)) {
+    throw SourceIDNotFound(ERS_HERE, source_id.to_string(), rid.first, rid.second);
+  }
+  return get_reader_backend().read_fragment_header(to_record_id(rid), source_id);
 }
 
 std::unique_ptr<daqdataformats::Fragment>

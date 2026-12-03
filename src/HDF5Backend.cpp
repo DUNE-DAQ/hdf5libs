@@ -464,6 +464,12 @@ HDF5ReaderBackend::read_fragment(const std::string& dataset_path)
   return buffer;
 }
 
+daqdataformats::FragmentHeader
+HDF5ReaderBackend::read_fragment_header(const RecordID& record_id, const SourceID& source_id)
+{
+  return read_fragment_header(get_dataset_path(record_id, source_id));
+}
+
 daqdatafilelibs::Blob
 HDF5ReaderBackend::read_blob(const RecordID& record_id, const SourceID& source_id)
 {
