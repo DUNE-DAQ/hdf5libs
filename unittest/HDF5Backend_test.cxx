@@ -982,4 +982,24 @@ BOOST_AUTO_TEST_CASE(FacadeFragHeaderRefusesRecordHeader)
   std::filesystem::remove_all(dir);
 }
 
+// R3: the facade's get_valid_dataset() works on a file being written, as get_dataset_paths() does
+BOOST_AUTO_TEST_CASE(FacadeGetValidDatasetWhileWriting)
+{
+  const auto dir = make_test_dir("FacadeGetValidDatasetWhileWriting");
+  HDF5RawDataFile facade(dir + "/writing.hdf5",
+                         42,
+                         3,
+                         "HDF5Backend_test",
+                         default_file_layout_parameters(RecordType::kTriggerRecord),
+                         daqdatafilelibs::geo_id_map_to_encoded(make_geo_id_map()));
+  facade.write(make_trigger_record(1));
+  auto paths = facade.get_dataset_paths();
+  BOOST_REQUIRE_EQUAL(paths.size(), 1 + test_fragments.size());
+  for (auto const& path : paths) {
+    BOOST_REQUIRE(facade.get_valid_dataset(path).isValid());
+  }
+  facade.close();
+  std::filesystem::remove_all(dir);
+}
+
 BOOST_AUTO_TEST_SUITE_END()
