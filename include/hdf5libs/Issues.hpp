@@ -98,6 +98,12 @@ ERS_DECLARE_ISSUE(hdf5libs,
                   ((std::string)data_set)((size_t)header_size)((size_t)stored_size))
 
 ERS_DECLARE_ISSUE(hdf5libs,
+                  FragmentTooShort,
+                  "Dataset " << data_set << " holds " << stored_size << " bytes, less than a FragmentHeader ("
+                             << header_size << " bytes)",
+                  ((std::string)data_set)((size_t)stored_size)((size_t)header_size))
+
+ERS_DECLARE_ISSUE(hdf5libs,
                   InvalidFragmentTypeString,
                   "Fragment type name \"" << name << "\" does not map to a valid type.",
                   ((std::string)name))

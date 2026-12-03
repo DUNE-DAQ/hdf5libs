@@ -102,6 +102,9 @@ def test_compatibility_names_match_hdf5rawdatafile(test_file):
             assert new.get_trh(rid).get_trigger_timestamp() == old.get_trh(rid).get_trigger_timestamp()
             for source_id in new.get_fragment_source_ids(rid):
                 assert new.get_frag(rid, source_id).get_data_bytes() == old.get_frag(rid, source_id).get_data_bytes()
+                new_header, old_header = new.get_frag_header(rid, source_id), old.get_frag_header(rid, source_id)
+                assert (new_header.size, new_header.trigger_number, new_header.element_id) == (
+                    old_header.size, old_header.trigger_number, old_header.element_id)
         with pytest.raises(TypeError), pytest.deprecated_call():
             new.get_all_timeslice_ids()
 
@@ -130,6 +133,10 @@ def test_copy_records_to_new_files(test_file, tmp_path):
                     for source_id in record.source_ids():
                         assert (record.fragment(source_id).get_data_bytes()
                                 == original.fragment(source_id).get_data_bytes())
+                        # the HDF5 override (header only) and the default (whole fragment) of the in-memory backend
+                        assert record.fragment_header(source_id).size == original.fragment(source_id).get_size()
+                    with pytest.raises(RuntimeError, match="not found"):
+                        record.fragment_header(record.header_source_id)
     daqdatafilelibs.clear_in_memory_files()
 
 
