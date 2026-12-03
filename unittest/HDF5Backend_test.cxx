@@ -927,6 +927,17 @@ BOOST_AUTO_TEST_CASE(BadFragmentHeaderAttribute)
   wrong_size.size += 1;
   replace_fragment_header_attribute(file_name, path, &wrong_size, sizeof(wrong_size));
   BOOST_REQUIRE_THROW(read_fragment(), FragmentSizeMismatch);
+  {
+    // the header alone is checked the same way, through the backend and the format-neutral reader
+    HDF5ReaderBackend reader;
+    reader.open(file_name);
+    BOOST_REQUIRE_THROW(reader.read_fragment_header(path), FragmentSizeMismatch);
+    reader.close();
+    auto file_reader = daqdatafilelibs::open_raw_data_file(file_name);
+    BOOST_REQUIRE_THROW(file_reader->get_fragment_header(RecordID{ 1 }, test_fragments[0].source_id),
+                        daqdatafilelibs::RecordPartUnreadable);
+    file_reader->close();
+  }
 
   replace_fragment_header_attribute(file_name, path, &header, sizeof(header) - 1);
   BOOST_REQUIRE_THROW(read_fragment(), InvalidHDF5Attribute);
@@ -962,8 +973,16 @@ BOOST_AUTO_TEST_CASE(RefusesNewerLayoutVersion)
   }
   HDF5ReaderBackend reader;
   BOOST_REQUIRE_THROW(reader.open(file_name), IncompatibleFileLayoutVersion);
+  BOOST_REQUIRE_THROW(reader.get_file(), FileOpenFailed); // the refused file isn't held open
   BOOST_REQUIRE_THROW(daqdatafilelibs::open_raw_data_file(file_name), daqdatafilelibs::FileOpenFailed);
   BOOST_REQUIRE_THROW(HDF5RawDataFile{ file_name }, IncompatibleFileLayoutVersion);
+
+  // refused too when the newer layout doesn't store filelayout_params
+  {
+    HighFive::File file(file_name, HighFive::File::ReadWrite);
+    file.deleteAttribute("filelayout_params");
+  }
+  BOOST_REQUIRE_THROW(reader.open(file_name), IncompatibleFileLayoutVersion);
   std::filesystem::remove_all(dir);
 }
 
