@@ -943,4 +943,26 @@ BOOST_AUTO_TEST_CASE(FacadeFragHeaderForMissingRecord)
   std::filesystem::remove_all(dir);
 }
 
+// R1: a file of a layout version newer than this release writes is refused, not read with the current rules
+BOOST_AUTO_TEST_CASE(RefusesNewerLayoutVersion)
+{
+  const auto dir = make_test_dir("RefusesNewerLayoutVersion");
+  const std::string file_name = dir + "/newer.hdf5";
+  {
+    auto writer = daqdatafilelibs::create_raw_data_file(file_name, make_metadata(), make_geo_id_map());
+    writer->write(make_trigger_record(1));
+    writer->close();
+  }
+  {
+    HighFive::File file(file_name, HighFive::File::ReadWrite);
+    file.deleteAttribute("filelayout_version");
+    file.createAttribute("filelayout_version", HDF5FileLayout::s_file_layout_version + 1);
+  }
+  HDF5ReaderBackend reader;
+  BOOST_REQUIRE_THROW(reader.open(file_name), IncompatibleFileLayoutVersion);
+  BOOST_REQUIRE_THROW(daqdatafilelibs::open_raw_data_file(file_name), daqdatafilelibs::FileOpenFailed);
+  BOOST_REQUIRE_THROW(HDF5RawDataFile{ file_name }, IncompatibleFileLayoutVersion);
+  std::filesystem::remove_all(dir);
+}
+
 BOOST_AUTO_TEST_SUITE_END()
