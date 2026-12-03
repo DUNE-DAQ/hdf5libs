@@ -422,7 +422,7 @@ HDF5ReaderBackend::read_fragment_header(const std::string& dataset_path)
 
   if (get_file_layout_version() < HDF5FileLayout::s_first_header_attribute_version) {
     if (data_set.getSpace().getElementCount() < header_size) {
-      throw FragmentSizeMismatch(ERS_HERE, dataset_path, header_size, data_set.getSpace().getElementCount());
+      throw FragmentTooShort(ERS_HERE, dataset_path, data_set.getSpace().getElementCount(), header_size);
     }
     data_set.select({ 0, 0 }, { header_size, 1 }).read(reinterpret_cast<char*>(&header)); // NOLINT
     return header;
@@ -642,7 +642,7 @@ HDF5WriterBackend::write_record(const daqdatafilelibs::RecordIndex& index,
     std::string path;
     if (header_as_attribute) {
       if (fragment.size < fragment_header_size) {
-        throw FragmentSizeMismatch(ERS_HERE, path_elements.back(), fragment_header_size, fragment.size);
+        throw FragmentTooShort(ERS_HERE, path_elements.back(), fragment.size, fragment_header_size);
       }
       daqdataformats::FragmentHeader fragment_header;
       std::memcpy(&fragment_header, fragment.data, fragment_header_size);
