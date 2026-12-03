@@ -773,7 +773,12 @@ HDF5RawDataFile::get_dataset_raw_data(const std::string& dataset_path)
 HighFive::DataSet
 HDF5RawDataFile::get_valid_dataset(const std::string& dataset_path)
 {
-  return get_reader_backend().get_valid_dataset(dataset_path);
+  // also on a file being written, as get_dataset_paths() and the attribute calls
+  HighFive::DataSet data_set = get_h5_file().getGroup("/").getDataSet(dataset_path);
+  if (!data_set.isValid()) {
+    throw InvalidHDF5Dataset(ERS_HERE, dataset_path, get_file_name());
+  }
+  return data_set;
 }
 
 daqdataformats::FragmentHeader
