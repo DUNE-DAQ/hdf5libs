@@ -786,4 +786,161 @@ BOOST_AUTO_TEST_CASE(StringTimestamps)
   std::filesystem::remove_all(dir);
 }
 
+namespace {
+// Rewrites a file written at the current layout version into the layout of version 7, the last one
+// before fragment headers became attributes: each fragment's dataset holds the whole fragment
+void
+convert_to_layout_version_7(const std::string& file_name)
+{
+  HDF5ReaderBackend reader(true);
+  reader.open(file_name);
+  auto& file = reader.get_file();
+  for (auto const& record_id : reader.read_record_ids()) {
+    for (auto const& source_id : reader.read_record_index(record_id).get_fragment_source_ids()) {
+      const std::string path = reader.get_dataset_path(record_id, source_id);
+      auto fragment = reader.read_fragment(path);
+      const auto slash = path.rfind('/');
+      auto group = file.getGroup(path.substr(0, slash));
+      group.unlink(path.substr(slash + 1));
+      group.createDataSet<char>(path.substr(slash + 1), HighFive::DataSpace({ fragment.size, 1 }))
+        .write_raw(fragment.data.get());
+    }
+  }
+  file.deleteAttribute("filelayout_version");
+  file.createAttribute("filelayout_version", static_cast<uint32_t>(7)); // NOLINT(build/unsigned)
+  reader.close();
+}
+
+// Replaces the fragment header attribute of a dataset with the given bytes
+void
+replace_fragment_header_attribute(const std::string& file_name, const std::string& path, const std::vector<char>& bytes)
+{
+  HighFive::File file(file_name, HighFive::File::ReadWrite);
+  auto data_set = file.getDataSet(path);
+  data_set.deleteAttribute(HDF5FileLayout::s_fragment_header_attribute_name);
+  if (!bytes.empty()) {
+    data_set
+      .createAttribute<char>(HDF5FileLayout::s_fragment_header_attribute_name, HighFive::DataSpace({ bytes.size() }))
+      .write_raw(bytes.data());
+  }
+}
+} // namespace ""
+
+// Files of layout versions 4 to 7 keep the FragmentHeader inside the fragment's dataset: the backend,
+// the facade and recovery read and count them as before
+BOOST_AUTO_TEST_CASE(ReadsLayoutVersion7)
+{
+  const auto dir = make_test_dir("ReadsLayoutVersion7");
+  const std::string file_name = dir + "/v7.hdf5";
+  daqdatafilelibs::FileStats written_stats;
+  {
+    auto writer = daqdatafilelibs::create_raw_data_file(file_name, make_metadata(), make_geo_id_map());
+    writer->write(make_trigger_record(1));
+    writer->write(make_trigger_record(2));
+    writer->close();
+    written_stats = writer->get_metadata().stats;
+  }
+  convert_to_layout_version_7(file_name);
+  constexpr size_t fragment_size = sizeof(daqdataformats::FragmentHeader) + fragment_payload_size;
+  const auto original = make_trigger_record(2);
+
+  {
+    auto reader = daqdatafilelibs::open_raw_data_file(file_name);
+    BOOST_REQUIRE_EQUAL(reader->get_metadata().layout_version, 7);
+    auto record = reader->get_trigger_record(RecordID{ 2 });
+    BOOST_REQUIRE_EQUAL(record.get_fragments_ref().size(), test_fragments.size());
+    for (auto const& expected : original.get_fragments_ref()) {
+      auto fragment = reader->get_fragment(RecordID{ 2 }, expected->get_element_id());
+      BOOST_REQUIRE_EQUAL(fragment->get_size(), expected->get_size());
+      BOOST_REQUIRE_EQUAL(
+        std::memcmp(fragment->get_storage_location(), expected->get_storage_location(), expected->get_size()), 0);
+    }
+
+    auto& backend = dynamic_cast<HDF5ReaderBackend&>(reader->get_backend()); // NOLINT(runtime/rtti)
+    const std::string path = backend.get_dataset_path(RecordID{ 2 }, test_fragments[0].source_id);
+    BOOST_REQUIRE_EQUAL(backend.read_dataset(path).size, fragment_size);
+    BOOST_REQUIRE_EQUAL(backend.read_fragment(path).size, fragment_size);
+    BOOST_REQUIRE_EQUAL(backend.read_fragment_header(path).size, fragment_size);
+    reader->close();
+  }
+  {
+    HDF5RawDataFile file(file_name);
+    const auto rid = std::make_pair<uint64_t, daqdataformats::sequence_number_t>(2, 0); // NOLINT(build/unsigned)
+    auto fragment = file.get_frag_ptr(rid, test_fragments[2].source_id);
+    BOOST_REQUIRE_EQUAL(fragment->get_size(), fragment_size);
+    BOOST_REQUIRE_EQUAL(fragment->get_element_id(), test_fragments[2].source_id);
+    auto header = file.get_frag_header(rid, test_fragments[2].source_id);
+    BOOST_REQUIRE_EQUAL(std::memcmp(&header, fragment->get_storage_location(), sizeof(header)), 0);
+    file.close();
+  }
+
+  // the same bytes are stored as at version 8, so recovery counts the same totals
+  auto scan = HDF5WriterBackend().scan_for_recovery(file_name);
+  BOOST_REQUIRE_EQUAL(scan.readable_records, 2);
+  BOOST_REQUIRE_EQUAL(scan.calculated_stats.uncompressed_raw_data_size, written_stats.uncompressed_raw_data_size);
+  BOOST_REQUIRE_EQUAL(scan.calculated_stats.recorded_size, written_stats.recorded_size);
+  std::filesystem::remove_all(dir);
+}
+
+// A fragment header attribute that is missing, the wrong size, or disagrees with the stored payload
+// is reported, not turned into a fragment
+BOOST_AUTO_TEST_CASE(BadFragmentHeaderAttribute)
+{
+  const auto dir = make_test_dir("BadFragmentHeaderAttribute");
+  const std::string file_name = dir + "/bad.hdf5";
+  {
+    auto writer = daqdatafilelibs::create_raw_data_file(file_name, make_metadata(), make_geo_id_map());
+    writer->write(make_trigger_record(1));
+    writer->close();
+  }
+  std::string path;
+  daqdataformats::FragmentHeader header;
+  {
+    HDF5ReaderBackend reader;
+    reader.open(file_name);
+    path = reader.get_dataset_path(RecordID{ 1 }, test_fragments[0].source_id);
+    header = reader.read_fragment_header(path);
+    reader.close();
+  }
+  auto read_fragment = [&]() {
+    HDF5ReaderBackend reader;
+    reader.open(file_name);
+    auto fragment = reader.read_fragment(path);
+    reader.close();
+    return fragment;
+  };
+
+  auto wrong_size = header;
+  wrong_size.size += 1;
+  std::vector<char> bytes(sizeof(header));
+  std::memcpy(bytes.data(), &wrong_size, sizeof(header));
+  replace_fragment_header_attribute(file_name, path, bytes);
+  BOOST_REQUIRE_THROW(read_fragment(), FragmentSizeMismatch);
+
+  replace_fragment_header_attribute(file_name, path, std::vector<char>(sizeof(header) - 1));
+  BOOST_REQUIRE_THROW(read_fragment(), InvalidHDF5Attribute);
+
+  replace_fragment_header_attribute(file_name, path, {});
+  BOOST_REQUIRE_THROW(read_fragment(), InvalidHDF5Attribute);
+  std::filesystem::remove_all(dir);
+}
+
+// The facade's get_frag_header() reports a record that isn't in the file as get_frag_ptr() does
+BOOST_AUTO_TEST_CASE(FacadeFragHeaderForMissingRecord)
+{
+  const auto dir = make_test_dir("FacadeFragHeaderForMissingRecord");
+  const std::string file_name = dir + "/missing.hdf5";
+  {
+    auto writer = daqdatafilelibs::create_raw_data_file(file_name, make_metadata(), make_geo_id_map());
+    writer->write(make_trigger_record(1));
+    writer->close();
+  }
+  HDF5RawDataFile file(file_name);
+  const auto rid = std::make_pair<uint64_t, daqdataformats::sequence_number_t>(5, 0); // NOLINT(build/unsigned)
+  BOOST_REQUIRE_THROW(file.get_frag_ptr(rid, test_fragments[0].source_id), RecordIDNotFound);
+  BOOST_REQUIRE_THROW(file.get_frag_header(rid, test_fragments[0].source_id), RecordIDNotFound);
+  file.close();
+  std::filesystem::remove_all(dir);
+}
+
 BOOST_AUTO_TEST_SUITE_END()
