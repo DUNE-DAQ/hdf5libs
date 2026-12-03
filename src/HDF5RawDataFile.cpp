@@ -785,6 +785,7 @@ HDF5RawDataFile::get_frag_header(const std::string& dataset_name)
 daqdataformats::FragmentHeader
 HDF5RawDataFile::get_frag_header(const record_id_t& rid, const daqdataformats::SourceID& source_id)
 {
+  throw_if_record_id_not_found(rid);
   return get_frag_header(get_reader_backend().get_dataset_path(to_record_id(rid), source_id));
 }
 

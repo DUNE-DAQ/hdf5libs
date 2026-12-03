@@ -3,7 +3,7 @@
  *
  * These implement the daqdatafilelibs backend interfaces for DUNE DAQ HDF5 files, and are
  * available as the "hdf5" plugin, so daqdatafilelibs::open_raw_data_file("x.hdf5") uses them.
- * The on-disk layout is the one written by HDF5RawDataFile (currently file layout version 7).
+ * The on-disk layout is the one written by HDF5RawDataFile (currently file layout version 8).
  *
  * Besides the backend interface, both classes offer some HDF5-only "expert" functions (the
  * HighFive file, the file layout, dataset paths). Code that only reads or writes records
