@@ -76,6 +76,8 @@ public:
   std::set<RecordID> read_record_ids() override;
   daqdatafilelibs::RecordIndex read_record_index(const RecordID& record_id) override;
   daqdatafilelibs::Blob read_blob(const RecordID& record_id, const SourceID& source_id) override;
+  // Reads only the header: the dataset's attribute from layout version 8 on, its first bytes before
+  daqdataformats::FragmentHeader read_fragment_header(const RecordID& record_id, const SourceID& source_id) override;
   void close() override;
 
   // HDF5-only; not needed to read records
