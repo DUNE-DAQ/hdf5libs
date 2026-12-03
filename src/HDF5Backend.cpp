@@ -121,6 +121,16 @@ collect_dataset_paths(const HighFive::Group& group, const std::string& group_pat
   return paths;
 }
 
+HighFive::DataSet
+get_valid_dataset(const HighFive::File& file, const std::string& dataset_path)
+{
+  HighFive::DataSet data_set = file.getGroup("/").getDataSet(dataset_path);
+  if (!data_set.isValid()) {
+    throw InvalidHDF5Dataset(ERS_HERE, dataset_path, file.getName());
+  }
+  return data_set;
+}
+
 HDF5FileLayoutParameters
 default_file_layout_parameters(daqdatafilelibs::RecordType record_type)
 {
@@ -397,11 +407,7 @@ HighFive::DataSet
 HDF5ReaderBackend::get_valid_dataset(const std::string& dataset_path)
 {
   check_open();
-  HighFive::DataSet data_set = m_file->getGroup("/").getDataSet(dataset_path);
-  if (!data_set.isValid()) {
-    throw InvalidHDF5Dataset(ERS_HERE, dataset_path, m_file->getName());
-  }
-  return data_set;
+  return hdf5libs::get_valid_dataset(*m_file, dataset_path);
 }
 
 daqdatafilelibs::Blob
@@ -416,7 +422,12 @@ HDF5ReaderBackend::read_dataset(const std::string& dataset_path)
 daqdataformats::FragmentHeader
 HDF5ReaderBackend::read_fragment_header(const std::string& dataset_path)
 {
-  HighFive::DataSet data_set = get_valid_dataset(dataset_path);
+  return read_fragment_header(get_valid_dataset(dataset_path), dataset_path);
+}
+
+daqdataformats::FragmentHeader
+HDF5ReaderBackend::read_fragment_header(const HighFive::DataSet& data_set, const std::string& dataset_path)
+{
   daqdataformats::FragmentHeader header;
   constexpr size_t header_size = sizeof(daqdataformats::FragmentHeader);
 
@@ -449,7 +460,7 @@ HDF5ReaderBackend::read_fragment(const std::string& dataset_path)
   }
 
   HighFive::DataSet data_set = get_valid_dataset(dataset_path);
-  const daqdataformats::FragmentHeader header = read_fragment_header(dataset_path);
+  const daqdataformats::FragmentHeader header = read_fragment_header(data_set, dataset_path);
   constexpr size_t header_size = sizeof(daqdataformats::FragmentHeader);
   const size_t payload_size = data_set.getSpace().getElementCount();
   if (header.size != header_size + payload_size) {
@@ -467,6 +478,10 @@ HDF5ReaderBackend::read_fragment(const std::string& dataset_path)
 daqdataformats::FragmentHeader
 HDF5ReaderBackend::read_fragment_header(const RecordID& record_id, const SourceID& source_id)
 {
+  // only a fragment has a FragmentHeader: the record header's SourceID is refused too
+  if (!load_record(record_id).index.contains_fragment(source_id)) {
+    throw SourceIDNotFound(ERS_HERE, source_id.to_string(), record_id.number, record_id.sequence);
+  }
   return read_fragment_header(get_dataset_path(record_id, source_id));
 }
 
