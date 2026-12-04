@@ -341,6 +341,14 @@ struct FileWriteFixture
     auto all_frag_paths = h5file_ptr->get_all_fragment_dataset_paths();
     BOOST_REQUIRE_EQUAL(trigger_count * components_per_record, all_frag_paths.size());
 
+    for (const std::string& frag_path : all_frag_paths) {
+      HighFive::DataSet frag_dset = h5file_ptr->get_valid_dataset(frag_path);
+      auto header_bytes =
+        h5file_ptr->get_attribute<std::vector<char>>(frag_dset, HDF5RawDataFile::s_fragment_header_attr_name);
+      BOOST_REQUIRE_EQUAL(header_bytes.size(), sizeof(dunedaq::daqdataformats::FragmentHeader));
+      BOOST_REQUIRE_EQUAL(frag_dset.getSpace().getElementCount(), fragment_size);
+    }
+
     // test access by name
     std::unique_ptr<dunedaq::daqdataformats::TriggerRecordHeader> trh_ptr;
     trh_ptr = h5file_ptr->get_trh_ptr(all_trh_paths.at(2));
@@ -503,6 +511,11 @@ struct FileWriteFixture
         for (auto const& path : paths) {
           auto frag_by_path = h5file_ptr->get_frag_ptr(path);
           auto frag_by_sid = h5file_ptr->get_frag_ptr(rid, frag_by_path->get_element_id());
+          auto const header_by_sid = h5file_ptr->get_frag_header(rid, frag_by_path->get_element_id());
+          auto const header_by_path = h5file_ptr->get_frag_header(path);
+          BOOST_REQUIRE_EQUAL(header_by_sid.trigger_number, rid.first);
+          BOOST_REQUIRE(std::memcmp(&header_by_sid, frag_by_path->get_storage_location(), sizeof(header_by_sid)) == 0);
+          BOOST_REQUIRE(std::memcmp(&header_by_path, &header_by_sid, sizeof(header_by_sid)) == 0);
           BOOST_REQUIRE_EQUAL(frag_by_sid->get_size(), frag_by_path->get_size());
           BOOST_REQUIRE(std::memcmp(frag_by_sid->get_storage_location(),
                                     frag_by_path->get_storage_location(),
@@ -693,6 +706,40 @@ BOOST_AUTO_TEST_CASE(RenameWithoutReplacing)
   BOOST_REQUIRE(!std::filesystem::exists(from));
   BOOST_REQUIRE_EQUAL(read_text_file(to), "new");
   std::filesystem::remove(to);
+}
+
+// A fragment whose header size disagrees with its stored header and payload is rejected on read.
+BOOST_AUTO_TEST_CASE(FragmentSizeMismatchIsDetected)
+{
+  const std::string filename = unique_test_file_name("size_mismatch_test");
+  std::filesystem::remove(filename);
+  {
+    HDF5RawDataFile writer(
+      filename, run_number, file_index, application_name, create_file_layout_params(), create_srcid_geoid_map());
+    writer.write(create_trigger_record(1));
+  }
+
+  std::string frag_path;
+  {
+    HDF5RawDataFile reader(filename);
+    frag_path = reader.get_all_fragment_dataset_paths().at(0);
+    BOOST_REQUIRE_NO_THROW(reader.get_frag_ptr(frag_path));
+  }
+  {
+    HighFive::File file(filename, HighFive::File::ReadWrite);
+    auto attr = file.getDataSet(frag_path).getAttribute(HDF5RawDataFile::s_fragment_header_attr_name);
+    auto bytes = attr.read<std::vector<char>>();
+    dunedaq::daqdataformats::FragmentHeader header;
+    std::memcpy(&header, bytes.data(), sizeof(header));
+    header.size += 1;
+    std::memcpy(bytes.data(), &header, sizeof(header));
+    attr.write(bytes);
+  }
+
+  HDF5RawDataFile reader(filename);
+  BOOST_REQUIRE_THROW(reader.get_frag_ptr(frag_path), dunedaq::hdf5libs::FragmentSizeMismatch);
+  reader.close();
+  std::filesystem::remove(filename);
 }
 
 // A file is never started if it could not get its final name without replacing an existing file.

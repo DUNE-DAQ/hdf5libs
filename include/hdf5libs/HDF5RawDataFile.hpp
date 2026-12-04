@@ -122,6 +122,17 @@ ERS_DECLARE_ISSUE(hdf5libs,
                   "Subdetector name \"" << name << "\" does not map to a valid detector ID.",
                   ((std::string)name))
 
+ERS_DECLARE_ISSUE(hdf5libs,
+                  MemoryAllocationFailed,
+                  "Failed to allocate " << bytes << " bytes for dataset " << data_set,
+                  ((std::string)data_set)((size_t)bytes))
+
+ERS_DECLARE_ISSUE(hdf5libs,
+                  FragmentSizeMismatch,
+                  "Fragment header of dataset " << data_set << " gives size " << header_size
+                                                << " but header and payload are " << stored_size << " bytes",
+                  ((std::string)data_set)((size_t)header_size)((size_t)stored_size))
+
 namespace hdf5libs {
 
 // Renames a file atomically without ever replacing an existing file at the new name, even one that
@@ -150,6 +161,7 @@ public:
   typedef std::set<record_id_t, std::less<>> record_id_set;
 
   inline static const std::string s_inprogress_suffix = ".writing";
+  inline static const std::string s_fragment_header_attr_name = "fragment_header"; // NOLINT(cert-err58-cpp)
 
   // Constructor for writing. Throws FileOpenFailed if the in-progress or the final name already
   // exists; an existing file is never appended to, overwritten or replaced.
@@ -207,6 +219,9 @@ private:
   HighFive::Group write(const daqdataformats::TimeSliceHeader& tsh,
                         HDF5SourceIDHandler::source_id_path_map_t& path_map);
   void write(const daqdataformats::Fragment& frag, HDF5SourceIDHandler::source_id_path_map_t& path_map);
+  void write_record_contents(HighFive::Group& record_level_group,
+                             HDF5SourceIDHandler::source_id_path_map_t& source_id_path_map,
+                             const std::vector<std::unique_ptr<daqdataformats::Fragment>>& fragments);
 
 public:
   // attribute writers/getters
@@ -421,6 +436,9 @@ public:
   }
 #endif
 
+  // Throws InvalidHDF5Dataset if the dataset is invalid.
+  HighFive::DataSet get_valid_dataset(const std::string& dataset_path);
+
   std::unique_ptr<char[]> get_dataset_raw_data(const std::string& dataset_path);
 
   std::unique_ptr<daqdataformats::Fragment> get_frag_ptr(const std::string& dataset_name);
@@ -452,6 +470,9 @@ public:
   std::unique_ptr<daqdataformats::Fragment> get_frag_ptr(const uint64_t rec_num, // NOLINT(build/unsigned)
                                                          const daqdataformats::sequence_number_t seq_num,
                                                          const uint64_t geo_id); // NOLINT(build/unsigned)
+
+  daqdataformats::FragmentHeader get_frag_header(const std::string& dataset_name);
+  daqdataformats::FragmentHeader get_frag_header(const record_id_t& rid, const daqdataformats::SourceID& source_id);
 
   std::unique_ptr<daqdataformats::TriggerRecordHeader> get_trh_ptr(const record_id_t& rid);
   std::unique_ptr<daqdataformats::TriggerRecordHeader> get_trh_ptr(const daqdataformats::trigger_number_t trig_num,
@@ -525,7 +546,10 @@ private:
   std::tuple<size_t, std::string, HighFive::Group> do_write(std::vector<std::string> const&,
                                                             const char*,
                                                             size_t,
-                                                            unsigned compression_level);
+                                                            unsigned compression_level,
+                                                            const std::string& header_name = "",
+                                                            const char* header_ptr = nullptr,
+                                                            size_t header_size_bytes = 0);
 
   // unpacking groups when reading
   void explore_subgroup(const HighFive::Group& parent_group,
@@ -540,9 +564,6 @@ private:
 
   // A dataset read into a buffer allocated with std::malloc, which a Fragment can take over.
   malloc_buffer_t get_dataset_raw_data_malloc(const std::string& dataset_path);
-
-  // Throws InvalidHDF5Dataset if the dataset is invalid.
-  HighFive::DataSet get_valid_dataset(const std::string& dataset_path);
 
   void throw_if_record_id_not_found(const record_id_t& rid);
 
