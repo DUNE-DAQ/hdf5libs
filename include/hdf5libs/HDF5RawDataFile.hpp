@@ -99,7 +99,8 @@ public:
   typedef std::pair<uint64_t, daqdataformats::sequence_number_t> record_id_t; // NOLINT(build/unsigned)
   typedef std::set<record_id_t, std::less<>> record_id_set;
 
-  inline static const std::string s_inprogress_suffix = ".writing";
+  inline static const std::string s_inprogress_suffix = ".writing"; // NOLINT(build/namespaces)
+  // NOLINTNEXTLINE(build/namespaces)
   static constexpr const char* s_fragment_header_attr_name = HDF5FileLayout::s_fragment_header_attribute_name;
 
   // Constructor for writing. Throws FileOpenFailed if the in-progress or the final name already
@@ -138,7 +139,7 @@ public:
   // The name of the file on disk: the in-progress name while open; after close(), the final name,
   // or the in-progress name if close() could not rename the file
   std::string get_file_name() const;
-  static std::string get_file_name_extension() { return "hdf5"; }
+  static std::string get_file_name_extension() { return "hdf5"; } // NOLINT(build/namespaces)
 
   size_t get_recorded_size() const noexcept { return get_stats().recorded_size; }
   size_t get_uncompressed_raw_data_size() const noexcept { return get_stats().uncompressed_raw_data_size; }
