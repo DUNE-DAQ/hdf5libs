@@ -17,6 +17,7 @@
 #include "hdf5libs/HDF5FileLayoutParameters.hpp"
 
 #include "daqdataformats/Fragment.hpp"
+#include "daqdataformats/RecordID.hpp"
 #include "daqdataformats/SourceID.hpp"
 #include "daqdataformats/TimeSliceHeader.hpp"
 #include "daqdataformats/TriggerRecordHeader.hpp"
@@ -68,10 +69,21 @@ namespace hdf5libs {
 class HDF5FileLayout
 {
 public:
+  // The version written. From version 8 on, a fragment's dataset holds only its payload and its
+  // FragmentHeader is the dataset's "fragment_header" attribute. Files at or below
+  // s_last_legacy_version store no per-record index, so their records are found by scanning
+  // dataset paths (read-only support).
+  static constexpr uint32_t s_file_layout_version = 8;       // NOLINT(build/unsigned)
+  static constexpr uint32_t s_minimum_supported_version = 4; // NOLINT(build/unsigned)
+  static constexpr uint32_t s_last_legacy_version = 2;       // NOLINT(build/unsigned)
+  static constexpr uint32_t s_first_header_attribute_version = 8; // NOLINT(build/unsigned)
+  static constexpr const char* s_fragment_header_attribute_name = "fragment_header";
+
   /**
    * @brief Constructor from json conf, used in DataWriterModule. Version always most recent.
    */
-  explicit HDF5FileLayout(HDF5FileLayoutParameters conf, uint32_t version = 7); // NOLINT(build/unsigned)
+  explicit HDF5FileLayout(HDF5FileLayoutParameters conf,
+                          uint32_t version = s_file_layout_version); // NOLINT(build/unsigned)
 
   uint32_t get_version() const noexcept // NOLINT(build/unsigned)
   {
@@ -126,6 +138,19 @@ public:
    * @brief get the correct path for the Fragment
    */
   std::vector<std::string> get_path_elements(const daqdataformats::FragmentHeader& fh) const;
+
+  /**
+   * @brief Gives the same path as the TriggerRecordHeader and TimeSliceHeader versions above.
+   */
+  std::vector<std::string> get_record_header_path_elements(const daqdataformats::RecordID& record_id,
+                                                           const daqdataformats::SourceID& header_source_id) const;
+
+  /**
+   * @brief Gives the same path as the FragmentHeader version above, for a fragment of that record.
+   */
+  std::vector<std::string> get_fragment_path_elements(const daqdataformats::RecordID& record_id,
+                                                      const daqdataformats::SourceID& source_id,
+                                                      daqdataformats::FragmentType fragment_type) const;
 
   /**
    * @brief get the path for the TimeSliceHeader as a single string (e.g. /a/b/c)

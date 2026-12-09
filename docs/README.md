@@ -1,5 +1,12 @@
 ## Overview
 
+> **Note:** `hdf5libs` is now the HDF5 backend of [_daqdatafilelibs_](https://github.com/DUNE-DAQ/daqdatafilelibs), the format-independent
+> raw data file library. New code should read and write files with `daqdatafilelibs::open_raw_data_file()` and
+> `daqdatafilelibs::create_raw_data_file()`, which load the `hdf5` backend plugin (`HDF5ReaderBackend`/`HDF5WriterBackend`
+> in `HDF5Backend.hpp`) for `*.hdf5` files, and should iterate over SourceIDs rather than HDF5 dataset paths.
+> `HDF5RawDataFile` is **deprecated** and kept for one release cycle, implemented on top of those classes; see
+> `HDF5RawDataFile.hpp` for the few ways its behaviour has changed. The on-disk layout is the one HDF5RawDataFile writes (version 8 since hdf5libs#149: a fragment's header is an attribute of its dataset).
+
 The _hdflibs_ repository contains the classes that are used for interfacing between _dunedaq_ data applications (writers and readers) and the [HighFive](https://github.com/BlueBrain/HighFive) library to read/write HDF5 files. 
 
 There are two main classes in use:
@@ -108,7 +115,7 @@ Upon closing the file -- at object destruction -- the following attributes are w
 - "total_file_size" (`size_t`, total number of bytes in the file, including datasets, metadata, and unallocated space)
 - "closing_timestamp" (`std::string`, string translation of the number of milliseconds since epoch).
 
-The key interface for writing is the `HDF5RawDataFile::write(const daqdataformats::TriggerRecord& tr)` member, which takes a TriggerRecord, creates a group in the HDF5 file for it, and then writes all of the underlying data (`TriggerRecordHeader` and `Fragment`s) to appropriate datasets and subgroups. All data are written as dimension 1 `char` arrays, with no change to the input `TriggerRecord` object.
+The key interface for writing is the `HDF5RawDataFile::write(const daqdataformats::TriggerRecord& tr)` member, which takes a TriggerRecord, creates a group in the HDF5 file for it, and then writes all of the underlying `Fragment`s to appropriate datasets and subgroups. Starting with file layout version 8, each `Fragment` dataset holds only the payload, and its `FragmentHeader` is stored as a dataset attribute named `fragment_header`. All data are written as dimension 1 `char` arrays, with no change to the input `TriggerRecord` object.
 
 #### Reading
 The constructor for creating a new HDF5RawDataFile for reading looks like this:
@@ -127,6 +134,10 @@ However, there are a number of useful accessors included in `HDF5RawDataFile` to
 -  `get_frag_ptr(...)` members return a unique ptr to a `Fragment`, with inputs either being a full path as you would get from `get_all_fragment_dataset_paths()`, or by specifying the trigger number and `GeoID` of the desired data (or also the elements of the `GeoID`). 
 
 # Version Notes
+
+## Version 8 Notes
+
+- Factored `Fragment` header as a dataset attribute named `fragment_header`.
 
 ## Version 7 Notes
 
