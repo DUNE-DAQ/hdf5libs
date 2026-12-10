@@ -51,7 +51,7 @@ public:
   typedef std::map<daqdataformats::FragmentType, std::set<daqdataformats::SourceID>> fragment_type_source_id_map_t;
   typedef std::map<detdataformats::DetID::Subdetector, std::set<daqdataformats::SourceID>> subdetector_source_id_map_t;
 
-  // Kept for one release so that existing callers (e.g. trigger's MLTModule) keep working.
+  // Kept for one release so that existing callers keep working.
   [[deprecated("use appmodel::ConfigurationHelper::get_source_id_geo_id_map(), which returns a "
                "daqdataformats::SourceIDGeoIDMap")]] static source_id_geo_id_map_t
   make_source_id_geo_id_map(const confmodel::Session& session);
